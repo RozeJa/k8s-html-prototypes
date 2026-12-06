@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ApiModule } from './api/api.module';
 import { AuthModule } from './auth/auth.module';
 import { ChecksModule } from './checks/checks.module';
 import { ConfigModule } from './config/config.module';
@@ -9,7 +10,7 @@ import { SiteMiddleware } from './site/site.middleware';
 import { StorageModule } from './storage/storage.module';
 
 @Module({
-  imports: [ConfigModule, PrismaModule, AuthModule, ChecksModule, StorageModule],
+  imports: [ConfigModule, PrismaModule, AuthModule, ChecksModule, StorageModule, ApiModule],
   controllers: [HealthController],
   providers: [SiteMiddleware, PrototypeSite],
 })
