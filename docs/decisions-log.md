@@ -838,3 +838,386 @@ opakoval totéž); simulace jen podmínkou v B07 (netestovala by skutečnou obsl
 **Proč:** ticket určuje pravidla cesty, ne tyto okraje; 500 na neplatném kódování by test
 dostupnosti a návštěvníci viděli jako výpadek.
 **Stav:** čeká na potvrzení
+
+## 2026-12-06 F04 Detail prototypu: podoba, kterou testy vyžadují
+**Kdo:** fe-dev (testy F04)
+**Rozhodnutí:**
+- Nadpis `h1` je subdoména (`demo-klient`) v IBM Plex Mono. Odkaz na prototyp (`url`, nový panel,
+  `noopener`) má přístupné jméno subdoména nebo host (`demo-klient.proto.localhost`), může být
+  přímo v nadpisu. Pod ním věta „Založil jnovak, 20. 10. 2026 10:00“ (test hledá
+  `založil jnovak` a čas za ním). Test routy `/prototypy/p-demo-klient` proto čeká nadpis
+  `demo-klient` místo dočasného „Prototyp“.
+- „Nahrát novou verzi“ je odkaz (role `link`) na `/prototypy/:id/nova-verze`, „Smazat prototyp“
+  tlačítko v barvě `error` (obrys, destruktivní).
+- Dvě tabulky pojmenované nadpisem sekce: `table` „Verze“ a pod ní `table` „Historie“.
+- Verze: sloupce `Verze`, `Nahrál`, `Nahráno`, `Popis`, `Velikost`, `Soubory` a sedmý sloupec
+  s akcí, všechny buňky `td`. První buňka začíná `v3`, aktuální verze má v ní štítek „Aktuální“
+  (`Chip color="warning"` podle záznamu F01 o tématu). Popis `null` = prázdná buňka. Velikost
+  přes `formatSize`, soubory jen číslo. Číslo verze, login a čas v mono. Pořadí z API.
+- „Nastavit jako aktuální“ je tlačítko v řádku každé neaktuální verze, u aktuální chybí (UC-03 3a).
+  Návrat se spouští bez potvrzovacího dialogu (UC-03 ho nemá).
+- Historie: sloupce `Čas`, `Uživatel`, `Akce`, `Verze`, `Výsledek`, `Chyba`. Akce česky „Nový
+  prototyp“, „Nová verze“, „Návrat na verzi“, „Smazání“, výsledek „úspěch“ / „neúspěch“ (test bez
+  ohledu na velikost písmen), verze `v2` nebo prázdná. F05 tytéž názvy převezme.
+- Návrat: `POST .../current-version` s JSON `{ versionNumber }` (s `simulate` jen při volbě),
+  během požadavku `DeployProgress` na stránce a neaktivní „Nastavit jako aktuální“ i „Smazat
+  prototyp“. Po odpovědi 200 (`USPECH` i `NEUSPECH`) se detail znovu načte. Chyba požadavku
+  (409, 404, výpadek) = `Alert` s `errorText()`.
+- Smazání: dialog (role `dialog`) s větou „Smazat prototyp `demo-klient` včetně všech verzí?
+  Subdoména se uvolní.“, subdoména v mono, tlačítka „Zrušit“ a „Smazat prototyp“ (`error`).
+  Zrušit i Escape nic nepošlou. Po potvrzení se dialog zavře a průběh i výsledek jsou na stránce
+  na stejném místě jako u návratu. `USPECH` přejde na `/` a seznam ukáže „Prototyp demo-klient
+  byl smazán.“, smazaný prototyp v obnoveném seznamu není. `NEUSPECH` zůstane na detailu
+  s výsledkem „Smazání se nezdařilo“, obnoví historii a „Smazat prototyp“ jde znovu.
+- Simulace (jen `demoFaults`): na stránce `SimulateChoice` pro návrat s volbami Nedostupnost
+  a Chyba zápisu (B08), v dialogu smazání druhý `SimulateChoice` jen s Chybou mazání (B09).
+  Obě skupiny se jmenují „Simulace chyby“; při otevřeném dialogu je stránka pro čtečky skrytá.
+- Načítání `role="status"` „Načítání…“. Chyba načtení `Alert` s hláškou z backendu, u 404 (i
+  smazaný prototyp) bez tabulek a akcí a s odkazem „Zpět na seznam prototypů“.
+- Chyba opakovaného načtení se starými daty (seznam i detail): data zůstanou, `Alert` řekne, že se
+  je „nepodařilo obnovit“, a připojí hlášku. Odsazení od tabulky ověří snímek.
+- Klik do řádku seznamu s neprázdným výběrem textu detail neotevře (test výběr nastaví přes
+  `Range`, klik přes `fireEvent`, protože `user.click` by výběr zrušil).
+- Stavový backend pro testy akcí je v testu detailu (`backend()`, `action()`); `historyEntry()`
+  ve `fixtures.ts` je nově exportovaný.
+**Proč:** ticket, design a UC určují obsah, ne texty, role a rozložení. Dialog zavřený po potvrzení
+drží průběh a výsledek všech akcí na jednom místě jako u nahrání. Návrat je vratný a UC-03 potvrzení
+nemá, smazání ano.
+**Alternativy:** průběh a výsledek smazání uvnitř dialogu (druhé místo pro výsledek, dialog by se
+musel zavírat dvakrát); jedna sdílená volba simulace pro obě akce (Chyba mazání u návratu nedává smysl).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 F04 Doplňky z review F02 a F03, které testy pokrývají a které ne
+**Kdo:** fe-dev (testy F04)
+**Rozhodnutí:**
+- Testy jen jako pojistka, kód F03 je už splňuje: určitá linka podle `upload` (`aria-valuenow`,
+  „odesláno 1 kB z 4 kB“, přechod na „čeká se na výsledek“), neaktivní pole včetně simulace během
+  požadavku, `trim()` popisu, vynulování času při novém pokusu (falešné časovače
+  s `shouldAdvanceTime`), nové načtení prototypu po `USPECH` i `NEUSPECH` nové verze.
+- Padají a čekají na opravu: `422` s prázdným tělem (dnes `TypeError` v `checkErrorsOf`, stránka
+  spadne), skutečná délka po výsledku (test posune `Date` bez tiku časovače, jako když prohlížeč
+  na pozadí intervaly zpomalí), výběr textu v řádku, hláška při chybě opakovaného načtení.
+- 63znaková subdoména a dlouhý login při 1024 px: jsdom nepočítá rozvržení, komponentový test
+  by ověřil jen CSS vlastnost. Ověří se snímkem seznamu i detailu při šířce 1024 px s takovými
+  daty (zalomení nebo zkrácení s plným textem v `title`, jak ticket dovoluje).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B04 Implementace úložiště a obsluhy prototypů
+**Kdo:** be-dev (implementace B04)
+**Rozhodnutí:**
+- `S3Client` adaptéru má `requestChecksumCalculation: 'WHEN_REQUIRED'`. Při výchozím nastavení SDK
+  obalí proudové tělo do `aws-chunked` proudu, který chybu zdrojového proudu (useknutá položka
+  archivu) přepošle jako událost `error` bez posluchače a shodí celý proces. `DeleteObjects` dostane
+  povinný kontrolní součet i tak. Zápis proudem do Garage (6 MiB test) jde podepsaný `UNSIGNED-PAYLOAD`.
+- SDK chybu proudu těla samo nepozná a čekalo by na timeout socketu: `writeFiles` poslouchá
+  `error` na proudu a požadavek zruší přes `abortSignal`, `cause` je pak původní chyba proudu.
+  Při selhání zapisovaného souboru adaptér jeho proud zničí, ať zdroj (archiv) nezůstane otevřený.
+- Řídicí znaky (`U+0000` až `U+001F`, `U+007F`) v cestě jsou pro adaptér neplatný klíč
+  (`InvalidStorageKeyError`), i když je B03 odmítá už v K6. Ověřeno proti Garage: `DeleteObjects`
+  s takovým klíčem selže celý (`MalformedXML`, XML 1.0 je neunese), smazaly by se tak ani ostatní
+  klíče dávky. `deletePrefix` proto klíče s řídicími znaky (vzniklé jinou cestou než adaptérem) maže
+  po jednom `DeleteObject`, ostatní dávkou. Odpověď `DeleteObjects` s neprázdným `Errors` (S3 vrací
+  `200` i při selhání jednotlivých klíčů) je chyba.
+- `deletePrefix` stránkuje `ListObjectsV2` přes `ContinuationToken` a každou stránku hned maže.
+- `Content-Type` při zápisu je `mime-types` `contentType(přípona)`, textové typy tedy s
+  `; charset=utf-8`. Bez přípony (`LICENSE`, `.htaccess`) `application/octet-stream`.
+- Obsluha bere `Content-Type` a délku z objektu v S3 (zapsané podle přípony), při chybějícím typu
+  podle přípony. Hlavičky jdou přes `res.writeHead`, ne `res.set`: Express 5 by k uloženému typu
+  přidal charset. `HEAD` čte objekt jako `GET` a proud hned zavře (jeden kód, bez dalšího volání).
+  Přerušený přenos po odeslání hlaviček se nehlásí, `pipeline` už oba proudy zavřel.
+- Pořadí v obsluze: registrovaná nedostupnost (`500` na vše, simulace výpadku) před `405` a před
+  dotazem do DB. Neplatná cesta vrátí `404` bez dotazu do DB. Pravidlo bezpečné cesty je jedna
+  funkce `isSafePath` ve `storage.service.ts`, sdílená adaptérem i obsluhou.
+- Rozhraní `FaultService` rozšířeno o `throwIfActive(fault)` (vyhodí `SimulatedFaultError`), B08
+  ho může použít pro `CHYBA_ZAPISU` místo vlastní podmínky.
+- Zapojení: `AppModule` importuje `StorageModule` (re-exportuje `FaultsModule`, jedna instance
+  `FaultService`), `PrototypeSite` (`src/site/prototype-site.ts`) je provider `AppModule` a
+  `SiteMiddleware` mu předá větev `prototype`.
+**Proč:** zadání určuje chování, ne tyto okraje. Pád procesu na poškozeném archivu nebo uvíznutý
+úklid prefixu by byly výpadky portálu (NFR-03, SVC-04, SVC-06).
+**Alternativy:** `@aws-sdk/lib-storage` `Upload` (další závislost, multipart pro soubory prototypu
+zbytečný); obalit tělo do vlastního `PassThrough` a chybu do něj nepřeposílat (složitější než vypnout
+nepotřebný kontrolní součet).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 F04 Implementace detailu prototypu a doplňků z review F02 a F03
+**Kdo:** fe-dev (implementace F04)
+**Rozhodnutí:**
+- Hlavička: `h1` je odkaz `ExternalLink` se subdoménou, vedle „Nahrát novou verzi“ (plné `ink`,
+  hlavní akce detailu) a „Smazat prototyp“ (obrys `error`). Pod nadpisem `inkMuted` „Založil
+  jnovak, 20. 10. 2026 10:00“, login a čas v mono. `PageTitle` dostal `subtitle` a zalamování:
+  při dlouhé subdoméně přejdou akce na další řádek.
+- Pořadí stránky: hlavička, průběh a výsledek akce (sloupec 640 px jako u nahrání), sekce
+  „Verze“ (popisek sekce jako `h2`, pojmenuje tabulku přes `aria-labelledby`), pod ní „Historie“.
+  Volba simulace návratu stojí v sekci Verze nad tabulkou.
+- Aktuální verze: v první buňce pruh 3px `signal` (`border-left`, odsazení zmenšené o polovinu
+  pruhu, aby čísla verzí lícovala) a `Chip color="warning"` „Aktuální“. Velikost a počet souborů
+  zarovnané doprava v mono. „Nastavit jako aktuální“ obrysové tlačítko 13px v řádku.
+- Návrat i smazání jsou jedna mutace; průběh je `DeployProgress` s `key={submittedAt}`, takže
+  čas každé akce běží od nuly. Po výsledku (i `NEUSPECH`) se zneplatní `['prototypes']` a mutace
+  čeká na nová data: tlačítka zůstanou neaktivní, dokud tabulka neukáže nový stav.
+- Chyba požadavku akce (409, 404, 500, výpadek) je `Alert` s úvodem „Návrat na verzi N se
+  nezdařil.“ / „Smazání se nezdařilo.“ a hláškou z backendu; samotné „Databáze neodpovídá.“
+  neříkalo, co selhalo.
+- Smazání `USPECH`: smazaný prototyp se hned odebere z cache seznamu (neprobliká), navigace na `/`
+  se stavem `{ deleted: subdomain }`, cache detailu se zahodí a seznam se obnoví. Seznam ukáže
+  `Alert severity="success"` s `role="status"`, subdoména v mono.
+- Dialog smazání: bez titulku, otázka z UC-04 jako text dialogu (15px, 500) a jeho jméno.
+  „Zrušit“ (obrys `ink`) má fokus po otevření, Enter tak nic nesmaže. Simulace v dialogu se
+  po zavření vrací na „Žádná“. `closeAfterTransition={false}`: MUI jinak nechá stránku s
+  `aria-hidden` po dobu doznívání dialogu (225 ms), čtečka by výsledek akce neviděla
+  a testy ho přes `main` nenajdou.
+- DELETE bez simulace jde bez těla (Q-F04-2), se simulací `{ simulate }`.
+- Chyba načtení detailu: 404 ukáže jen hlášku backendu („Prototyp neexistuje.“) a odkaz zpět,
+  jiná chyba „Prototyp se nepodařilo načíst. …“. Nadpis během načítání a při chybě „Prototyp“.
+- Sdílené: `LoadAlert` (chyba dotazu; se starými daty „… se nepodařilo obnovit, zobrazené údaje
+  nemusí být aktuální.“, odsazená od tabulky), `HistoryTable` a `labels.ts` (názvy akcí a výsledků)
+  pro F05, `monoCell` a `fitColumn` v tématu pro všechny tabulky.
+- Doplňky z review: klik do řádku seznamu s neprázdným výběrem textu detail neotevře;
+  `DeployProgress` při příchodu výsledku vezme skutečný čas v úklidu efektu intervalu;
+  `UploadForm` čte `errors` z 422 přes `?.`, prázdné tělo ukáže „Požadavek selhal (HTTP 422).“
+- `ExternalLink` už nemá `nowrap`, ale `overflow-wrap: anywhere`: 63znaková subdoména se
+  v seznamu při 1024 px nevešla (sloupec „Nahráno“ byl oříznutý). Zalomí se u pomlčky, celý text
+  zůstane vidět, `title` proto není potřeba. Ověřeno snímky seznamu i detailu při 1024 px
+  s 63znakovou subdoménou a 17znakovým loginem, bez vodorovného přetečení.
+- Oprava testu: „USPECH přejde na seznam s potvrzením“ hledal větu přes
+  `findByText(/Prototyp demo-klient byl smazán/)`. Ten porovnává jen vlastní text prvku, takže
+  vyžadoval subdoménu bez vlastního prvku, a tím bez mono, což odporuje `design.md`. Test teď
+  ověřuje `findByRole('status')` a `toHaveTextContent`. Ostatní testy jsem neměnil.
+**Proč:** design určuje prvky, ne rozložení detailu, chování po akci ani texty chyb.
+**Alternativy:** zkrácení subdomény s plným textem v `title` (ticket ho dovoluje, ale skrývá údaj,
+který je na stránce hlavní); pruh aktuální verze přes `box-shadow: inset` (bez posunu obsahu, ale
+stín je v designu zakázaný prvek, i když tady jen kreslí čáru).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B03 Oprava po review kolo 1: limit položek, K6, lokální hlavičky
+**Kdo:** hlavní agent (body 1-7 podle review), be-dev (provedení a podrobnosti níže)
+**Rozhodnutí hlavního agenta:**
+1. Nový limit `MAX_ARCHIVE_ENTRIES` (výchozí 20000, NFR-07, v `.env.example`). Archiv s víc
+   položkami dostane jen K2 „Archiv obsahuje víc než 20 000 položek.“, ostatní pravidla archivu se
+   nevyhodnotí. Důvod: centrální adresář se drží v paměti, 3 miliony prázdných `.js` (272 MB)
+   shodily Node na OOM.
+2. K6 odmítá řídicí znaky U+0000-U+001F a U+007F v cestě a cestu delší než 1000 B UTF-8 (Garage
+   selže na PUT, DeleteObjects vrátí MalformedXML).
+3. Soubory se stejnou cestou po normalizaci (`index.html` dvakrát, `a//b.html` a `a/b.html`,
+   `./index.html` a `index.html`) jsou K6.
+4. Kontrola přečte lokální hlavičku každé položky, offset mimo soubor je K1.
+5. Symbolický odkaz se pozná i u hostitele 19 (OS X), nejen 3 (Unix).
+6. K5: `.env*` platí i pro jméno složky, viz Q-B03-1.
+7. Doplnit testy pro mutace, které review nechalo přežít.
+**Podrobnosti (be-dev):**
+- `ZipArchive.open(path)` čte jen koncový záznam, `entryCount` je z něj. `ArchiveChecker` ho porovná
+  s limitem dřív, než zavolá `readEntries()`, takže archiv nad limitem se nečte vůbec (ověřeno:
+  archiv z review se 3 miliony položek dá K2, proces 123 MB RSS). Pořadí: K1 otevření, limit
+  počtu, K1 čtení adresáře a lokálních hlaviček, ostatní pravidla. Archiv s poškozeným adresářem
+  a počtem nad limitem tedy dostane K2, ne K1. Počítají se všechny položky včetně adresářů,
+  limit včetně („víc než“).
+- Číslo v hlášce formátuje `Intl.NumberFormat('cs-CZ')`, oddělovač tisíců je nezlomitelná mezera
+  (U+00A0), tedy `20 000` jako v typografii. Tvar „položek“ je pevný (limit 2-4 by zněl špatně,
+  takový limit nemá smysl).
+- `readEntries()` čte centrální adresář a ke každé položce `readLocalFileHeader({ minimal: true })`.
+  Chyba čtení (offset mimo soubor, špatná signatura, data přesahují konec souboru) je K1.
+- `ArchiveEntry` už nenese `raw` (yauzl `Entry` drží buffer jména, extra polí i komentáře).
+  Nová pole: `key` (= `segments.join('/')`, klíč pro uložení), `dataStart` (z lokální hlavičky),
+  `compressedSize`, `deflated`. `openReadStream(entry)` čte přes `openReadStreamLowLevel`
+  a nedekódovatelnou položku odmítne. `openReadStreamLowLevelPromise` v yauzl 3.4.0 je chybný
+  (volá `openReadStream`), proto callback.
+- **Pro B07:** yauzl neověřuje CRC32 dat. U deflate ověří skutečnou velikost proti deklarované až
+  při čtení proudu (archiv z review s deklarovanými 10 B a 10 MB dat kontrolou projde, proud
+  skončí chybou). U stored položek yauzl odmítne adresář, když se velikosti liší. B07 musí chybu
+  proudu brát jako selhání uložení, případně si CRC32 počítat sám.
+- K6 jedna chyba na položku v pořadí: `..` nebo `/` („Neplatná cesta `<cesta>`.“), řídicí znak
+  („Cesta `<cesta>` obsahuje řídicí znak.“), délka („Cesta `<cesta>` je delší než 1000 bajtů.“),
+  symbolický odkaz. Řídicí znaky se hledají v dekódovaném jménu: jméno bez příznaku UTF-8 yauzl čte
+  v CP437, kde bajty 0x01-0x1F a 0x7F jsou grafické znaky (`◙`, `⌂`), do klíče S3 se tedy řídicí
+  znak nedostane a jméno projde; NUL zůstane U+0000 a neprojde. Délka se měří na klíči (bez
+  prázdných a `.` segmentů) v bajtech UTF-8, mez 1000 je pevná (1024 B limit klíče S3 minus prefix
+  `<id>/v<n>/`), ne konfigurace. Řídicí znak a délka platí i pro záznamy adresářů. V `file`
+  a hlášce zůstává cesta beze změny (JSON znaky escapuje, FE vypisuje text).
+- Duplicita: jen mezi soubory (záznamy adresářů se neukládají), podle klíče, s rozlišením velikosti
+  písmen a bez normalizace Unicode (klíče S3 jsou bajty, `Index.html` a `index.html` jsou dva
+  objekty). Jedna chyba na klíč „Archiv obsahuje soubor `<klíč>` vícekrát.“, `file` je klíč.
+- K5: všechny souborové vzory platí i pro jména složek (Q-B03-1), regex `FORBIDDEN_NAME` pro
+  soubor i každý segment složky, `FORBIDDEN_FOLDER` jen pro složky.
+- Harness: `test/harness/zip-declared-size.ts` přejmenován na `zip-patch.ts` s obecným
+  `patchEntry(zip, name, { size, flags, compressionMethod, compressedSize, localHeaderOffset,
+  rename })`, `withDeclaredSize` zůstal jako zkratka, nový `withEntryCount`. `buildZip` umí
+  `{ data, mode }` (soubor s unixovými právy), `{ dir: true, mode }` a `{ symlink, os }`.
+- Test „K6: řídicí znak“ z této opravy jsem po prvním běhu upravil (jména s `č`): fflate nastaví
+  příznak UTF-8 jen u jmen s ne-ASCII znakem a bez něj by test ověřoval CP437, ne řídicí znak.
+  Chování CP437 má vlastní test.
+**Proč:** review kolo 1 (VRACENO) a zadání SVC-01; podrobnosti zadání neurčuje.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B05 Čtecí API: podrobnosti, které testy vyžadují
+**Kdo:** be-dev (testy B05)
+**Rozhodnutí:**
+- Časy v odpovědích jako `Date.toISOString()` (`2026-11-01T13:05:00.000Z`), testy porovnávají
+  přesný řetězec. `sizeBytes` je v JSON číslo (v DB `BigInt`).
+- `GET /api/prototypes` řadí podle subdomény po kódových bodech jako `Array.prototype.sort`
+  (`demo-b` před `demo1`), stejně `GET /api/history/subdomains` (FE MSW handler řadí taky tak).
+  Pozor: databáze má kolaci `en_US.utf8`, prosté `ORDER BY subdomain` dá `demo1` před `demo-b`.
+- `GET /api/history` vrací záznamy od nejnovějšího (`api.md` to určuje jen u detailu, fixtures FE
+  tak řadí i historii). Souhrn `failed` počítá `NEUSPECH` ve vyfiltrovaných záznamech.
+- Filtr `subdomain` je přesná shoda s kopií subdomény v záznamu, vrací tedy záznamy všech
+  prototypů, které subdoménu kdy měly (smazaný i nový). Historie v detailu je naopak jen podle
+  `prototypeId`.
+- `GET /api/history/subdomains` bere subdomény jen ze záznamů historie (`api.md`: „v historii“),
+  aktivní prototyp bez záznamu v seznamu není.
+- `from` a `to`: ISO 8601 datum a čas s časovou zónou (`Z` nebo `±hh:mm`), volitelně se zlomky
+  sekund. `400 {"message"}` pro jiný formát (i když ho `Date` přijme, např. `11/01/2026` nebo `1`),
+  samotné datum, čas bez zóny, neexistující den (`2026-11-31`) a opakovaný parametr (`from`
+  i `subdomain`). Prázdná hodnota znamená bez filtru (jako MSW handler FE). `from` po `to` vrátí
+  `200` s prázdným výsledkem. Viz Q-B05-1 a Q-B05-2.
+- Detail smazaného, neexistujícího i prototypu s neplatným UUID (`p-demo-klient`, `abc`, UUID
+  s příponou) vrací `404 {"message": "Prototyp neexistuje."}`, ne `400` ani `500` (text jako MSW
+  handler FE, navazuje na Q-F04-1).
+- Zápisové metody (`POST`, `PUT`, `PATCH`, `DELETE`) na `/api/history`, `/api/history/:id`
+  a `/api/history/subdomains` vrací `404` nebo `405` a historie se nezmění. Testy posílají
+  `X-Portal-Request: 1`, jinak by odpověděla `403` brána z B02. Tyto testy a testy `401` bez session
+  procházejí už teď (brána B02, žádná routa), jsou pojistkou proti budoucí změně.
+- Kostra typů odpovědí `src/api/api.types.ts` (podle `api.md`). Data testů zakládá
+  `test/harness/records.ts` (`seedRecords`) jen v DB, s časy, autory, popisy a historií;
+  `seedPrototype` z B04 tohle neumí. Verze a historie se vkládají v jiném pořadí, než je má API
+  vrátit, aby řazení nemohlo projít náhodou.
+- Testy `GET /api/config` s jinou konfigurací mění `PROTOTYPE_DOMAIN`, `MAX_ARCHIVE_BYTES`
+  a `DEMO_FAULTS`, ne `PORTAL_HOST`: agent harnessu posílá pevný `Host: portal.proto.localhost`.
+**Proč:** ticket B05 a `api.md` tyto podrobnosti neurčují, FE je potřebuje stabilní (řazení,
+hlášky, formát hranic období).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 F05 Testy historie nasazení: ovládání filtru a chování období
+**Kdo:** fe-dev (testy F05)
+**Rozhodnutí:**
+- Filtr jsou čtyři pole nad tabulkou: nativní select „Měsíc“ (rychlá volba, měsíce jako
+  `listopad 2026` z `Intl`, velikost počátečního písmene volná, navíc volba „Vlastní období“),
+  pole „Od“ a „Do“ (`type="date"`) a nativní select „Subdoména“ („Všechny“ a subdomény
+  z `/api/history/subdomains` v pořadí z API). Nativní select kvůli klávesnici a jednoduchosti,
+  vzhled sjednotí téma.
+- Volba měsíce vyplní Od a Do (1. a poslední den), ruční změna dat přepne Měsíc na „Vlastní
+  období“. Výchozí je aktuální měsíc podle místního času (1. 12. 0:30 v Praze je prosinec).
+- Den „Do“ patří do období celý: dotaz jde s `from` = půlnoc dne Od a `to` = půlnoc dne po Do,
+  obojí v místním čase převedené na ISO. Testy přijmou `Z` i posun, porovnávají okamžiky
+  (rozdíl přes přechod času: březen 743 h, den 25. 10. 25 h).
+- „Všechny“ parametr `subdomain` vůbec nepošle (ne prázdný řetězec).
+- Začátek po konci: aspoň jedno z polí je `aria-invalid` s popisem (helper text) a dotaz
+  s `from >= to` neodejde. Prázdné pole testy neurčují.
+- Souhrn je jeden text „4 změny, 1 neúspěšná“ z `summary` odpovědi, tvary přes `plural`; čísla
+  smějí být ve vlastních prvcích. Ukazuje se i u prázdného období („0 změn, 0 neúspěšných“) vedle
+  jedné věty s „žádné záznamy“ místo tabulky.
+- Tabulka: sloupce Čas, Uživatel, Subdoména, Akce, Verze, Výsledek, Chyba. Subdoména je prostý
+  text v mono, ne odkaz: smazaný prototyp nemá kam vést. Čas, uživatel, subdoména a verze mono,
+  výsledek barvou `ok` / `error`. `HistoryTable` z F04 sloupec Subdoména nemá, implementace F05
+  ho přidá volitelně (detail ho nepotřebuje).
+- Chyba `/api/history/subdomains`: `Alert` s hláškou, záznamy se načtou a Subdoména nabízí jen
+  „Všechny“. Chyba historie: `Alert` „… se nepodařilo načíst.“ s hláškou, filtr zůstane.
+- Sdílené pro testy: `historyResponse()` a `subdomainsOf()` v `src/test/handlers.ts` (výchozí
+  handler je používá), data AK-18 a `historyBackend()` se záznamem dotazů v `src/test/history.ts`.
+  Krajní záznamy AK-18 leží přesně na půlnocích místního času a minutu před nimi.
+- Testy falšují jen `Date` (`vi.useFakeTimers({ toFake: ['Date'] })`), časovače zůstávají
+  skutečné kvůli user-event a MSW.
+- Testy jsem ověřil proti dočasné implementaci (pak vrácena na kostru) a jejím záměrným chybám:
+  měsíc v UTC, Do bez celého dne, `+24 h` místo dalšího kalendářního dne, prázdné `subdomain`,
+  odeslání obráceného období a špatný tvar „neúspěšné“ testy zachytí.
+**Proč:** ticket a FR-17 určují obsah filtru a souhrnu, ne ovládací prvky, význam „do“ ani texty.
+**Alternativy:** přepínání měsíců šipkami (do vzdáleného měsíce mnoho kliků); Do jako exkluzivní
+hranice (uživatel čte „do 29. 3.“ včetně 29. 3.); filtr v URL (zadání sdílení odkazu nechce).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B06 Rozhraní notifikací pro B07 až B09
+**Kdo:** be-dev (testy B06)
+**Rozhodnutí:**
+- `NotificationsModule` (`backend/src/notifications/`) exportuje `EmailNotifier` a `SlackNotifier`,
+  konfiguraci berou z `APP_CONFIG`. Obě metody vrací `Promise<NotificationResult>` a nikdy nevyhodí:
+  `{ status: 'SENT' }` doručeno, `{ status: 'LOGGED' }` kanál není nakonfigurovaný a zpráva šla jen
+  do logu, `{ status: 'FAILED', error }` nedoručeno, `error` je česká hláška bez tajemství.
+  B07 až B09 z toho vyplní krok v `DeployResult.steps`: `SENT` a `LOGGED` = `OK`, `FAILED` = `CHYBA`
+  s `detail: error`. Výsledek změny na tom nezávisí (SVC-07, SVC-09).
+- `EmailNotifier.sendFailure({ to, subdomain, action, versionNumber, error, url })`, `action` je
+  `NOVY_PROTOTYP | NOVA_VERZE | NAVRAT_VERZE` (smazání e-mail neposílá, B09), `versionNumber` číslo
+  verze, která se nepovedla, `to` e-mail ze session, `url` adresa prototypu `https://<sub>.<doména>/`
+  jako `DeployResult.url` (Q-B06-1). Prostý text, předmět obsahuje subdoménu, tělo akci česky
+  (popisky jako `frontend/src/labels.ts`), číslo verze („verze N“), popis chyby a odkaz.
+  Prázdné `to` (Q-B02-4): nic se neodešle, `FAILED` a řádek `[EMAIL]` se všemi údaji.
+- `SlackNotifier.send(message)`, `message` je
+  `{ action: 'NOVY_PROTOTYP' | 'NOVA_VERZE' | 'NAVRAT_VERZE', url, versionNumber, description, author }`
+  (u návratu číslo a popis vybrané verze) nebo `{ action: 'SMAZANI', subdomain, author }`. `author`
+  je jméno uživatele ze session (Q-B06-2), `description` může být `null`. Webhook dostane `POST`
+  s JSON `{ "text": ... }`, text česky s popiskem akce. `&`, `<`, `>` z popisu a jména se escapují
+  podle Slacku, jinak by popis mohl vytvořit zmínku `<!channel>` nebo podvržený odkaz.
+- Nová proměnná `NOTIFICATION_TIMEOUT_MS`, výchozí 5000: celý požadavek na webhook a u SMTP
+  timeout spojení, uvítání i nečinnosti socketu. Nasazení je synchronní, výchozí timeouty
+  nodemaileru (až minuty) by zdržely odpověď. Testy ji zkracují na 300 ms. Implementace ji doplní
+  do `AppConfig`, `loadConfig` a `.env.example`.
+- Bez konfigurace (`SMTP_HOST`, `SLACK_WEBHOOK_URL` prázdné) jeden řádek přes Nest `Logger`
+  začínající `[EMAIL]` resp. `[SLACK]` se všemi údaji. Heslo SMTP ani URL webhooku (obsahuje
+  tajný token) se nesmí objevit v žádném logu ani v `error`, ani při chybě. Testy zachytávají
+  `Logger` (instance i statické metody), proto se loguje přes něj, ne přes `console`.
+- Gmail: `SMTP_HOST=smtp.gmail.com`, `SMTP_SECURE=true` (port 465, TLS od začátku spojení),
+  `SMTP_USER` adresa účtu, `SMTP_PASSWORD` heslo aplikace. `SMTP_SECURE` i přihlašovací údaje se
+  musí předat do transportu, testy to ověřují (TLS proti Mailpitu bez TLS selže, přihlášení proti
+  stubu s `AUTH PLAIN`). Mailpit přihlášení nenabízí, proto ho stub nahrazuje jen v tomto testu.
+- `nodemailer` zatím není v závislostech, přidá ho implementace (testy na něm nezávisí).
+- Testovací harness: `test/harness/mailpit.ts` (jedinečný příjemce na test kvůli sdílenému Mailpitu,
+  čekání na zprávu, úklid vlastních zpráv), `slack-stub.ts`, `smtp-stub.ts`, `logs.ts`,
+  `notifications.ts`. Nejsou v `harness/index.ts`, importují se přímo; B07 až B09 je můžou použít.
+**Proč:** ticket B06 a SVC-07, SVC-09 určují obsah, ne tvar rozhraní, timeout e-mailu, escapování
+ani zacházení s tajemstvími.
+**Alternativy:** metody `void` (B07 by nevěděl, jestli krok označit `CHYBA`); samostatné
+`SLACK_TIMEOUT_MS` a `SMTP_TIMEOUT_MS` (zbytečně dvě proměnné); Slack `blocks` (pro obsah z tabulky
+stačí `text`).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B05 Čtecí API: implementace
+**Kdo:** be-dev (implementace B05)
+**Rozhodnutí:**
+- Modul `src/api/` (`ApiModule`): `ConfigController`, `PrototypesController`, `HistoryController`
+  čtou přímo přes `PrismaClient`, bez služby navíc. Sdílené převody, `prototypeUrl` a výjimka
+  `prototypeNotFound()` (`404 {"message": "Prototyp neexistuje."}`) jsou v `api.mappers.ts`,
+  B07 až B09 je použijí pro `DeployResult` a 404 u verzí.
+- Řazení podle subdomény (seznam, `/api/history/subdomains`) dělá aplikace v JS po kódových
+  jednotkách, ne SQL `COLLATE "C"`: Prisma kolaci v `orderBy` neumí a raw SQL kvůli tomu nestojí za
+  to. Aktivních prototypů a různých subdomén je málo.
+- Historie se řadí `time desc, id desc`, `id` jen kvůli stabilnímu pořadí záznamů se stejným časem.
+- Neplatné UUID odmítne regulární výraz před dotazem (Postgres by na sloupci `uuid` vyhodil chybu
+  a z ní `500`). `ParseUUIDPipe` z Nestu nejde, vrací `400`.
+- `from`/`to`: regulární výraz pro tvar a pak zpětná kontrola polí přes `Date.UTC`, protože
+  `Date` přijme `2026-11-31` (posune na 1. 12.) i `24:00`. Hlášky `400`: „Parametr from musí být
+  datum a čas ve formátu ISO 8601 s časovou zónou.“ a „Parametr subdomain smí být uveden jen
+  jednou.“
+- `sizeBytes` převádí `Number()` z `BigInt`, archiv je omezen `MAX_ARCHIVE_BYTES` hluboko pod
+  `Number.MAX_SAFE_INTEGER`.
+- `MAX_DESCRIPTION_LENGTH = 500` je exportovaná konstanta v `config.controller.ts` (odpovídá
+  `VarChar(500)`), kontrola popisu v B07 ji má použít.
+**Proč:** ticket a `api.md` určují chování, ne vnitřní členění a hlášky.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B06 Notifikace: implementace
+**Kdo:** be-dev (implementace B06)
+**Rozhodnutí:**
+- Testy B06 prošly beze změny, žádný se neupravoval.
+- Závislosti `nodemailer` (10.x) a dev `@types/nodemailer`. `NOTIFICATION_TIMEOUT_MS` (výchozí
+  5000) je v `AppConfig.notificationTimeoutMs`, `loadConfig` a `.env.example`. U SMTP se předává
+  do `connectionTimeout`, `greetingTimeout`, `socketTimeout` i `dnsTimeout`, u Slacku jako
+  `AbortSignal.timeout` celého `fetch` včetně těla odpovědi.
+- E-mail je prostý text UTF-8. Předmět „Nasazení prototypu <sub> se nepovedlo“, tělo oslovení a
+  řádky „Subdoména:“, „Akce:“ (český popisek), „Verze:“, „Odkaz:“, „Popis chyby:“. Řádek `[EMAIL]`
+  v logu nese stejné údaje a příjemce. Bez `SMTP_HOST` vyhrává `LOGGED` i při prázdném `to`, kanál
+  stejně není nakonfigurovaný.
+- Slack text: první řádek `*<Akce>* prototypu <odkaz | subdoména>` (tučně v mrkdwn), pak „Verze: N“
+  (u návratu „Aktuální je verze N“), „Autor:“ a „Popis změny:“ (u návratu „Popis verze:“). Popis
+  `null` se píše jako „(bez popisu)“, aby řádek z tabulky SVC-09 nechyběl. Escapují se popis, autor
+  i subdoména, odkaz ne (generuje ho portál).
+- Hlášky `FAILED.error`: e-mail „E-mail o chybě se autorovi nepodařilo odeslat.“, bez e-mailu autora
+  „E-mail o chybě nešel odeslat, autor změny nemá v přihlášení e-mail.“, Slack „... webhook vrátil
+  HTTP N.“, „Slack neodpověděl do N ms ...“, jinak „Zprávu do Slacku se nepodařilo odeslat.“
+  Technický důvod (zpráva a `cause` chyby) jde jen do logu na úrovni `warn`.
+- Do logu se nikdy nedává celý objekt chyby, jen `name: message (cause)`, a z textu se vyřízne heslo
+  SMTP a URL webhooku (`describeError`). Undici dává celou URL do hlášky „Failed to parse URL from
+  ...“, takže chybně zadaná `SLACK_WEBHOOK_URL` by token jinak vypsala.
+- Každý záznam v logu je jeden řádek, konce řádků z víceřádkového popisu se nahradí „ / “, aby se
+  záznam v logu kontejneru nerozpadl.
+- `ACTION_LABELS` jsou v `notification.ts` jako kopie `frontend/src/labels.ts`; sdílený balíček
+  mezi FE a BE kvůli čtyřem řetězcům nestojí za to.
+**Proč:** ticket a SVC-07, SVC-09 určují údaje, ne formulaci, formát ani zacházení s chybami.
+**Stav:** čeká na potvrzení

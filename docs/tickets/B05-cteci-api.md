@@ -20,3 +20,8 @@ subdoména a období `[from, to)`, souhrn `total` a `failed`), `GET /api/history
 ## Testy (píšou se první)
 
 Integrační, data založená přímo v DB.
+
+## Review
+
+- Kolo 1: SCHVALENO. Doporučení přesunutá: `/api/history/subdomains` přes `groupBy` místo načtení
+  celé historie (B07) a test detailu, kde je aktuální jiná než druhá nejvyšší verze (B08, po návratu na v1).

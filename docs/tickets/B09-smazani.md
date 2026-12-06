@@ -18,3 +18,7 @@ AK-26 včetně úspěšného opakování.
 ## Testy (píšou se první)
 
 Integrační přes HTTP.
+
+## Doplněno z F04
+
+`DELETE` bez simulace musí přijmout tělo `{}` i žádné tělo (Q-F04-2).

@@ -37,3 +37,8 @@ Se `NODE_ENV=production` aplikace bere každé spojení jako HTTPS (cookie `__Ho
 Compose profil `app` běží lokálně po HTTP, proto tam `NODE_ENV` nesmí být `production` (nebo musí jít
 lokálně přes HTTPS). Doplnit test, že login cookie drží nejvýš 3 rozpracovaná přihlášení (mutace
 limitu v B02a přežila). Harness: když selže založení bucketu, uklidit už založenou DB.
+
+## Doplněno z review B04
+
+Deployment `replicas: 1`: FaultService drží simulaci v paměti procesu a test dostupnosti jde v produkci
+přes veřejnou adresu, takže při více replikách by NEDOSTUPNOST trefila jiný pod.

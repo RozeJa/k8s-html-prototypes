@@ -64,10 +64,10 @@ export const demoKlient: PrototypeDetail = {
     },
   ],
   history: [
-    entry('h4', '2026-11-04T07:45:00Z', 'pdvorak', 'demo-klient', 'NAVRAT_VERZE', 2),
-    entry('h3', '2026-11-03T10:15:00Z', 'pdvorak', 'demo-klient', 'NOVA_VERZE', 3),
-    entry('h2', '2026-11-01T13:05:00Z', 'jnovak', 'demo-klient', 'NOVA_VERZE', 2),
-    entry('h1', '2026-10-20T08:00:00Z', 'jnovak', 'demo-klient', 'NOVY_PROTOTYP', 1),
+    historyEntry('h4', '2026-11-04T07:45:00Z', 'pdvorak', 'demo-klient', 'NAVRAT_VERZE', 2),
+    historyEntry('h3', '2026-11-03T10:15:00Z', 'pdvorak', 'demo-klient', 'NOVA_VERZE', 3),
+    historyEntry('h2', '2026-11-01T13:05:00Z', 'jnovak', 'demo-klient', 'NOVA_VERZE', 2),
+    historyEntry('h1', '2026-10-20T08:00:00Z', 'jnovak', 'demo-klient', 'NOVY_PROTOTYP', 1),
   ],
 };
 
@@ -90,7 +90,7 @@ export const demoB: PrototypeDetail = {
     },
   ],
   history: [
-    entry(
+    historyEntry(
       'h7',
       '2026-11-20T15:00:00Z',
       'pdvorak',
@@ -99,7 +99,7 @@ export const demoB: PrototypeDetail = {
       2,
       'Prototyp na subdoméně neodpověděl (HTTP 500).',
     ),
-    entry('h6', '2026-11-12T09:30:00Z', 'pdvorak', 'demo-b', 'NOVY_PROTOTYP', 1),
+    historyEntry('h6', '2026-11-12T09:30:00Z', 'pdvorak', 'demo-b', 'NOVY_PROTOTYP', 1),
   ],
 };
 
@@ -112,8 +112,8 @@ export const prototypes: PrototypeListItem[] = prototypeDetails.map(toListItem);
 export const history: HistoryEntry[] = [
   ...demoB.history,
   ...demoKlient.history,
-  entry('h5', '2026-10-28T12:00:00Z', 'jnovak', 'demo-stary', 'SMAZANI', null),
-  entry('h0', '2026-10-05T11:20:00Z', 'jnovak', 'demo-stary', 'NOVY_PROTOTYP', 1),
+  historyEntry('h5', '2026-10-28T12:00:00Z', 'jnovak', 'demo-stary', 'SMAZANI', null),
+  historyEntry('h0', '2026-10-05T11:20:00Z', 'jnovak', 'demo-stary', 'NOVY_PROTOTYP', 1),
 ].sort((a, b) => b.time.localeCompare(a.time));
 
 export function toListItem(p: PrototypeDetail): PrototypeListItem {
@@ -128,7 +128,7 @@ export function toListItem(p: PrototypeDetail): PrototypeListItem {
   };
 }
 
-function entry(
+export function historyEntry(
   id: string,
   time: string,
   user: string,

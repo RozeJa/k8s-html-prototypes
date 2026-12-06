@@ -27,6 +27,12 @@ export const labelStyle = {
   color: colors.inkMuted,
 } as const;
 
+/** Údaj v buňce tabulky: mono a bez zalomení. */
+export const monoCell = { fontFamily: fonts.mono, whiteSpace: 'nowrap' } as const;
+
+/** Sloupec tabulky široký podle obsahu, zbytek šířky dostane sloupec bez šířky. */
+export const fitColumn = { width: '1%', whiteSpace: 'nowrap' } as const;
+
 const rule = `1px solid ${colors.rule}`;
 const hover = 'rgba(22, 21, 15, 0.04)';
 const focusRing = { outline: `2px solid ${colors.signal}`, outlineOffset: 2 };

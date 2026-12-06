@@ -5,7 +5,7 @@ import { server } from '../test/server';
 import { renderApp } from '../test/render';
 import { captureFormData } from '../test/formData';
 import { deferred } from '../test/deferred';
-import { checkErrors, deployResults, zipFile } from '../test/fixtures';
+import { checkErrors, demoKlient, deployResults, zipFile } from '../test/fixtures';
 import {
   DROP_TEXT,
   archiveInput,
@@ -226,5 +226,27 @@ describe('simulace chyby (demoFaults)', () => {
 
     await waitFor(() => expect(capture.sent).toHaveLength(1));
     expect(capture.last()!.get('simulate')).toBe(value);
+  });
+});
+
+describe('obnovení dat po výsledku', () => {
+  it.each([
+    ['USPECH', deployResults.newVersionOk, 'Nasazeno, verze 4'],
+    ['NEUSPECH', deployResults.newVersionWriteFailed, 'Nasazení se nezdařilo'],
+  ])('po %s znovu načte prototyp, seznam i detail tak ukážou nový stav', async (_case, result, heading) => {
+    let gets = 0;
+    server.use(
+      http.get('/api/prototypes/:id', () => {
+        gets += 1;
+        return HttpResponse.json(demoKlient);
+      }),
+    );
+    respondWith(200, result);
+    const { user } = renderApp(PATH);
+
+    await submit(user);
+
+    expect(await within(main()).findByRole('heading', { name: heading })).toBeInTheDocument();
+    await waitFor(() => expect(gets).toBe(2));
   });
 });

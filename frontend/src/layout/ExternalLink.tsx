@@ -9,7 +9,8 @@ export function ExternalLink({ href, children }: { href: string; children: React
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      sx={{ fontFamily: fonts.mono, fontWeight: 500, whiteSpace: 'nowrap' }}
+      // Subdoména může mít 63 znaků: zalomí se u pomlčky, bez pomlček kdekoli (1024 px, NFR-08).
+      sx={{ fontFamily: fonts.mono, fontWeight: 500, overflowWrap: 'anywhere' }}
     >
       {children}
       {/* inline-block, aby podtržení odkazu nešlo pod šipku */}

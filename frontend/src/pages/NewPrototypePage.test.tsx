@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { fireEvent, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { CheckFailedResponse } from '../api/types';
 import { server } from '../test/server';
@@ -143,6 +143,26 @@ describe('odeslání', () => {
     const { user } = renderApp(PATH);
 
     await submit(user, { description: '' });
+
+    await waitFor(() => expect(capture.sent).toHaveLength(1));
+    expect(capture.last()!.has('description')).toBe(false);
+  });
+
+  it('popis pošle bez mezer na krajích', async () => {
+    const capture = captureFormData();
+    const { user } = renderApp(PATH);
+
+    await submit(user, { description: '  Nový ceník  ' });
+
+    await waitFor(() => expect(capture.sent).toHaveLength(1));
+    expect(capture.last()!.get('description')).toBe('Nový ceník');
+  });
+
+  it('popis jen z mezer neposílá', async () => {
+    const capture = captureFormData();
+    const { user } = renderApp(PATH);
+
+    await submit(user, { description: '   ' });
 
     await waitFor(() => expect(capture.sent).toHaveLength(1));
     expect(capture.last()!.has('description')).toBe(false);
@@ -375,5 +395,80 @@ describe('simulace chyby (demoFaults)', () => {
 
     await waitFor(() => expect(capture.sent).toHaveLength(1));
     expect(capture.last()!.has('simulate')).toBe(false);
+  });
+});
+
+describe('během požadavku a nový pokus', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('pole formuláře včetně simulace jsou neaktivní a po NEUSPECH zase aktivní', async () => {
+    configWith({ demoFaults: true });
+    const response = deferred();
+    server.use(
+      http.post('/api/prototypes', async () => {
+        await response.promise;
+        return HttpResponse.json(deployResults.newPrototypeUnavailable);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    const group = await within(main()).findByRole('radiogroup', { name: 'Simulace chyby' });
+
+    await submit(user);
+
+    await within(await findProgress()).findByText('Probíhá nasazení');
+    expect(await subdomainField()).toBeDisabled();
+    expect(archiveInput()).toBeDisabled();
+    expect(descriptionField()).toBeDisabled();
+    within(group).getAllByRole('radio').forEach((radio) => expect(radio).toBeDisabled());
+
+    response.resolve();
+    await within(main()).findByRole('heading', { name: 'Nasazení se nezdařilo' });
+    expect(await subdomainField()).toBeEnabled();
+    expect(archiveInput()).toBeEnabled();
+    expect(descriptionField()).toBeEnabled();
+    expect(submitButton()).toBeEnabled();
+  });
+
+  it('nový pokus měří čas znovu od nuly', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const responses = [deferred(), deferred()];
+    let calls = 0;
+    server.use(
+      http.post('/api/prototypes', async () => {
+        await responses[calls++].promise;
+        return HttpResponse.json(deployResults.newPrototypeUnavailable);
+      }),
+    );
+    const { user } = renderApp(PATH);
+
+    await submit(user);
+    const first = await findProgress();
+    act(() => vi.advanceTimersByTime(65_000));
+    expect(within(first).getByText('1:05')).toBeInTheDocument();
+    responses[0].resolve();
+    await within(main()).findByRole('heading', { name: 'Nasazení se nezdařilo' });
+
+    await user.click(submitButton());
+
+    const second = await findProgress();
+    expect(await within(second).findByText('Probíhá nasazení')).toBeInTheDocument();
+    expect(within(second).getByText('0:00')).toBeInTheDocument();
+    responses[1].resolve();
+  });
+});
+
+describe('422 bez seznamu chyb', () => {
+  it('prázdné tělo stránku neshodí, ukáže obecnou hlášku a formulář zůstane', async () => {
+    server.use(http.post('/api/prototypes', () => new HttpResponse(null, { status: 422 })));
+    const { user } = renderApp(PATH);
+
+    await submit(user, { subdomain: 'demo-novy', file: zipFile('demo.zip') });
+
+    expect(await within(main()).findByRole('alert')).toHaveTextContent('Požadavek selhal (HTTP 422).');
+    expect(await subdomainField()).toHaveValue('demo-novy');
+    expect(within(main()).queryByRole('list', { name: 'Chyby kontroly' })).not.toBeInTheDocument();
+    expect(submitButton()).toBeInTheDocument();
   });
 });

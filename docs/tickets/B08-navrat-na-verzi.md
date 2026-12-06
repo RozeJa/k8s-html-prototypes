@@ -18,3 +18,12 @@ v úložišti zůstanou.
 ## Testy (píšou se první)
 
 Integrační přes HTTP, nastavení tří verzí přes endpointy z B07.
+
+## Doplněno z F04
+
+`409` a `404` vrací tělo `{ "message": "..." }` česky (Q-F04-1), FE ho zobrazí.
+
+## Doplněno z review B05
+
+Po návratu na v1 ověřit i `GET /api/prototypes/:id`: `current` jen u v1 (mutace výběru aktuální
+verze v B05 testy přežila).

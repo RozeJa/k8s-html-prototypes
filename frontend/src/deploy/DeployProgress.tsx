@@ -53,7 +53,11 @@ function useElapsed(running: boolean) {
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
+    // Skutečná délka i tehdy, když prohlížeč intervaly na pozadí zpomalil.
+    return () => {
+      clearInterval(timer);
+      setNow(Date.now());
+    };
   }, [running]);
   return now - start;
 }

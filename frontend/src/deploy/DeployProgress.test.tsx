@@ -153,3 +153,62 @@ describe('vzhled logu podle docs/design.md', () => {
     expect(getComputedStyle(within(items[2]).getByText('chyba')).color).toBe(error);
   });
 });
+
+describe('odesílání archivu podle prop upload', () => {
+  it('během odesílání je linka určitá podle bajtů a ukáže „odesláno X z Y“', () => {
+    renderProgress({ upload: { loaded: 1024, total: 4096 } });
+
+    expect(within(region()).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+    expect(within(region()).getByText('odesláno 1 kB z 4 kB')).toBeInTheDocument();
+  });
+
+  it('linka a text se posouvají s odeslanými bajty', () => {
+    const { rerender } = renderProgress({ upload: { loaded: 1024, total: 4096 } });
+
+    rerender({ upload: { loaded: 3072, total: 4096 } });
+
+    expect(within(region()).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '75');
+    expect(within(region()).getByText('odesláno 3 kB z 4 kB')).toBeInTheDocument();
+  });
+
+  it('po odeslání posledního bajtu přejde na neurčitou linku a „čeká se na výsledek“', () => {
+    const { rerender } = renderProgress({ upload: { loaded: 1024, total: 4096 } });
+
+    rerender({ upload: { loaded: 4096, total: 4096 } });
+
+    expect(within(region()).getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+    expect(within(region()).getByText('odesláno 4 kB, čeká se na výsledek')).toBeInTheDocument();
+    expect(within(region()).queryByText(/ z 4 kB/)).not.toBeInTheDocument();
+  });
+
+  it('bez upload je linka neurčitá a údaj o odeslání chybí', () => {
+    renderProgress();
+
+    expect(within(region()).getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+    expect(within(region()).queryByText(/^odesláno/)).not.toBeInTheDocument();
+  });
+});
+
+describe('délka nasazení po výsledku', () => {
+  // Prohlížeč intervaly na pozadí zpomaluje, délka se nesmí brát z posledního tiku časovače.
+  it('ukáže skutečnou délku, i když časovač od začátku netikal', () => {
+    vi.useFakeTimers();
+    const { rerender } = renderProgress();
+
+    vi.setSystemTime(Date.now() + 5_000);
+    rerender({ result: deployResults.newPrototypeOk });
+
+    expect(within(region()).getByText('0:05')).toBeInTheDocument();
+  });
+
+  it('po výsledku čas dál neběží', () => {
+    vi.useFakeTimers();
+    const { rerender } = renderProgress();
+    act(() => vi.advanceTimersByTime(2_000));
+
+    rerender({ result: deployResults.newPrototypeOk });
+    act(() => vi.advanceTimersByTime(10_000));
+
+    expect(within(region()).getByText('0:02')).toBeInTheDocument();
+  });
+});

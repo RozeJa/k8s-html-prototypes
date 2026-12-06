@@ -35,3 +35,9 @@ V `DeployProgress` a `UploadForm`: testy pro určitou linku podle `upload` (aria
 z Y“, přechod na „čeká se na výsledek“) přímo přes prop; 422 s prázdným tělem nesmí shodit stránku
 (`?.errors`); po výsledku ukázat skutečnou délku (`setNow` při příchodu výsledku); testy pro
 vynulování času při novém pokusu, neaktivní pole během požadavku, `trim()` popisu a obnovení dotazů.
+
+## Review
+
+- Kolo 1: SCHVALENO. Oprava testu potvrzení smazání uznána (nový test je přísnější). Doporučení
+  přesunutá do F05: fokus po akci, opakovaná hláška o smazání po Zpět, obnovení detailu po chybě 409,
+  chybějící testy (viz F05).

@@ -211,3 +211,125 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
 - Reviewer v izolovaném compose projektu zkrátil životnost tokenu přes admin API Keycloaku a ověřil
   otevřenou otázku Q-B02-5 (prošlý id_token_hint funguje). Upozornil, že produkční režim „vždy HTTPS“
   by rozbil lokální běh image po HTTP (D01).
+
+## 2026-12-06 F04 TESTY hotovo, IMPLEMENTACE
+
+- **Výsledek TESTY:** 47 červených (42 detail, 5 doplňků z review F02/F03), pojistky nad kódem F03
+  zelené. Ověřit testy dočasnou implementací agentovi zablokovalo oprávnění; rizikové testy (dialog MUI,
+  počty buněk) smí implementátor opravit se zápisem.
+- Otázky Q-F04-1 a Q-F04-2 hlavní agent převedl do ticketů B08 a B09 jako požadavek na backend.
+
+## 2026-12-06 B03 review kolo 1: VRACENO; B04 IMPLEMENTACE
+
+- **Nález blokující (reviewer, naměřeno):** archiv pod 1 GB s 3 miliony prázdných .js (272 MB) shodí
+  Node na nedostatek paměti už při kontrole; 1 milion položek projde a B07 by nahrával milion objektů.
+  Testy implementátora to nemohly zachytit, protože limit počtu položek zadání vůbec nezná.
+- **Rozhodnutí hlavního agenta (čeká na Jana):** nový limit `MAX_ARCHIVE_ENTRIES` (výchozí 20 000)
+  hlášený jako K2; řídicí znaky a cesty nad 1000 B jako K6 (Garage je jinak odmítne až při zápisu
+  nebo mazání); duplicitní cesty jako K6; `.env*` platí i pro složky (únik tajemství).
+- Mutační zkouška reviewera: 33 ze 43 mutací zabito, chybějící testy doplní oprava.
+- Implementace B04 běží souběžně s opravou B03 (různé moduly; app.module sdílený, commit se rozdělí).
+
+## 2026-12-06 F04 IMPLEMENTACE hotovo, review; F05 TESTY
+
+- **F04 výsledek:** 202/202 testů. Jeden test opraven se zdůvodněním (hledal text přes hranici prvku,
+  což odporuje mono pro subdoménu podle design.md). Přetečení 63znakové subdomény při 1024 px vyřešeno
+  zalomením.
+- **Prompt reviewer F04:** posoudit, jestli oprava testu není uvolnění; přístupnost dialogu.
+
+## 2026-12-06 B04 IMPLEMENTACE hotovo, review
+
+- **Výsledek:** 362/362 integračních testů, testy beze změny. Agent našel dvě chování SDK a Garage,
+  která testy odhalily: chyba proudu v obalu kontrolního součtu SDK shodí proces (vypnuto na
+  WHEN_REQUIRED, požadavek se ruší přes abortSignal) a dávkové DeleteObjects v Garage padá celé na
+  jediném klíči s řídicím znakem.
+- **Prompt reviewer B04:** veřejný povrch obsluhy prototypů, únik stack trace při výpadku S3 nebo DB,
+  ověřit tvrzení o pádu procesu kvůli SDK.
+
+## 2026-12-06 B03 oprava hotova, review kolo 2; B05 a B06 TESTY
+
+- **B03 oprava:** 3 miliony položek teď vrátí K2 při 123 MB RSS místo pádu. Nový test čtení obsahu
+  odhalil chybu v knihovně yauzl 3.4.0 (promise varianta volá špatnou funkci), obejita.
+- Agent rozšířil „K5 pro složky“ ze `.env*` na všechny vzory (doslovné čtení SVC-01); čeká na Jana.
+- Souběžně TESTY pro B05 a B06 (nové moduly, vlastní DB).
+
+## 2026-12-06 B05 TESTY hotovo, IMPLEMENTACE
+
+- **Výsledek TESTY:** 56 testů, 39 červených (chybí routy), 17 zelených pojistek (401 brány, zápis do
+  historie 404/405). AK-18 ověřeno s hranicemi měsíce v pražském čase i kontrolním dotazem v UTC.
+- Agent upozornil na kolaci DB `en_US.utf8` (řazení `demo1` před `demo-b`, jinak než FE) a na
+  BigInt velikosti. Otázky Q-B05-1 až 3 čekají na Jana.
+
+## 2026-12-06 F05 TESTY hotovo
+
+- **Výsledek:** 46 červených testů. Agent je ověřil proti dočasné implementaci a vložením typických
+  chyb (měsíc v UTC, „Do“ bez posledního dne, +24 h přes přechod času), pak ji vrátil na kostru.
+- **Rozhodnutí hlavního agenta:** implementace F05 počká na commit F04, protože musí rozšířit
+  `HistoryTable` z F04 o volitelný sloupec Subdoména (DRY, ne druhá tabulka).
+
+## 2026-12-06 B06 TESTY hotovo, IMPLEMENTACE
+
+- **Výsledek TESTY:** 27 červených (kostra hází Not implemented). Testy ověřují doručení do Mailpitu,
+  TLS přihlášení pro Gmail proti SMTP stubu, timeouty, escapování `<!channel>` ve Slacku a že heslo
+  SMTP ani URL webhooku nejsou v logu. Ověřit testy dočasnou implementací v repu agentovi zablokovala
+  bezpečnostní kontrola; ověřoval jen dílčí chování skriptem ve scratchpadu.
+- Nová proměnná `NOTIFICATION_TIMEOUT_MS` (výchozí 5000). Otázky Q-B06-1, Q-B06-2 čekají na Jana.
+
+## 2026-12-06 B05 IMPLEMENTACE hotovo, review
+
+- **Výsledek:** 56/56 testů B05, celkem 419/446 (červené jen B06, implementace běží). Testy beze změny.
+  Kolace DB vyřešena řazením v JS po kódových bodech; `Date` přijme `2026-11-31`, proto zpětná kontrola.
+- **Prompt reviewer B05:** shoda s tím, co čeká FE, a pokud je čas, FE proti skutečnému backendu.
+
+## 2026-12-06 B06 IMPLEMENTACE hotovo, review
+
+- **Výsledek:** 446/446 integračních testů, testy B06 beze změny. Agent zjistil, že undici by při
+  chybné URL webhooku dal celou URL i s tokenem do chybové hlášky, a hlášky před logováním čistí.
+- **Prompt reviewer B06:** testy nebyly ověřené proti referenční implementaci, posoudit je přísně;
+  injection CRLF do hlaviček e-mailu, escapování Slacku, úniky tajemství.
+
+## 2026-12-06 B05 review: SCHVALENO
+
+- Reviewer ověřil FE proti skutečnému backendu (Vite s proxy, bez MSW): seznam i detail se shodují.
+  V logu Postgresu našel, že Prisma `distinct` čte celou tabulku historie. Mutace výběru aktuální
+  verze přežila (shoda v testovacích datech). Doporučení přesunuta do B07, B08, F05.
+- Commit B05 počká na B03 a B04: sdílí `app.module.ts`, commity jdou v pořadí závislostí.
+
+## 2026-12-06 B03 review kolo 2: VRACENO
+
+- **Nález blokující 1 (reviewer, naměřeno):** V8 počítá hash řetězců nad 16 383 znaků jen z délky,
+  takže kontrola duplicit přes `Set` je pro dlouhá jména kvadratická. 68 MB ZIP zablokuje portál
+  na 30 s, 459 MB ho shodí. Limit počtu položek z kola 1 to neomezí, jméno může mít 64 kB.
+- **Nález blokující 2:** U+FFFE a U+FFFF projdou K6, ale Garage s nimi v DeleteObjects vrátí
+  MalformedXML. Oprava z kola 1 tedy chybu, kterou měla zavřít, zavřela jen zčásti.
+- **Rozhodnutí hlavního agenta:** jméno nad 1000 B se hlásí hned při čtení zkráceně a dál se nedrží;
+  strop velikosti centrálního adresáře podle počtu položek; odmítat vše mimo XML 1.0 Char.
+  Stejnou množinu znaků musí odmítat i B04 (zapsáno pro review B04).
+- Kolo 3 je poslední, které může review vrátit.
+
+## 2026-12-06 B04 review kolo 1: VRACENO
+
+- **Nález blokující (reviewer, reprodukováno):** návštěvník, který zavře spojení dřív, než S3 vrátí
+  objekt, nechá v poolu SDK navždy obsazený socket. Po ~50 takových požadavcích (stačí běžné
+  odcházení ze stránky) visí obsluha všech prototypů i nasazení. Testy implementátora to nemohly
+  zachytit, nikde nepřerušovaly spojení.
+- Reviewer potvrdil tvrzení implementátora o pádu procesu kvůli výchozímu checksumu SDK samostatným
+  skriptem. Dále: chybí timeouty S3 (nasazení může viset navždy), pozdní chyba proudu shodí proces.
+- **Rozhodnutí hlavního agenta:** kontrola znaků klíče (vše mimo XML 1.0 Char) v jednom souboru
+  `storage/key-chars.ts`, používá ji B04 i K6 v B03. Charset utf-8 u textových typů ponechán
+  (nesoulad s AK-28 u HTML v jiném kódování, do protokolu). D01 `replicas: 1`.
+
+## 2026-12-06 B06 review: SCHVALENO, doladění B06a
+
+- Reviewer ověřil v surové zprávě v Mailpitu, že CRLF v subdoméně nevytvoří hlavičku Bcc. Našel, že
+  při Gmailu na 587 bez `requireTLS` by MITM mohl odstranit STARTTLS a heslo šlo otevřeně, a že redakci
+  tajemství z logu žádný test nehlídá (mutanty bez redakce přežily).
+- **Rozhodnutí hlavního agenta:** doporučení nejsou drobnosti (bezpečnost hesla, neomezené čekání
+  nasazení na SMTP), proto doladění hned, ne až v B07.
+
+## 2026-12-06 F04 review: SCHVALENO, commit
+
+- Reviewer posoudil opravu testu implementátorem jako oprávněnou (nový test je přísnější, ne uvolnění)
+  a zjistil, že `closeAfterTransition={false}` je nutné hlavně kvůli jsdom (nevyvolá `transitionend`),
+  v prohlížečích ověřil, že nic nerozbije. Pozor, decisions-log uvádí 225 ms, přechod MUI má 195 ms.
+- Měřil vzhled přes computed style proti design.md. Mutační zkouška 43/57, mezery přesunuty do F05.

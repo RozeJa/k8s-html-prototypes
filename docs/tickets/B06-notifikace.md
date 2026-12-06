@@ -22,3 +22,9 @@
 ## Testy (píšou se první)
 
 Integrační: SMTP do Mailpitu z docker compose (ověření přes jeho API), Slack proti lokálnímu HTTP stubu.
+
+## Review
+
+- Kolo 1: SCHVALENO s doporučeními. Hlavní agent z nich udělal doladění B06a: celkový deadline SMTP,
+  `requireTLS` (AUTH PLAIN by šel otevřeně při odstraněném STARTTLS), testy redakce tajemství,
+  AggregateError v logu, odmítnutí timeoutu 0, validace adresy příjemce, odebrání mrtvé závislosti.

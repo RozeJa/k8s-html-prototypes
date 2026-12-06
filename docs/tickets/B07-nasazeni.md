@@ -45,3 +45,8 @@ a Slacku.
 
 - 1 GB archiv se nesmí načíst do paměti ani rozbalit na disk.
 - Selhání SVC-06 nesmí skončit 500 bez záznamu: zalogovat, zapsat do historie, poslat e-mail.
+
+## Doplněno z review B05
+
+`GET /api/history/subdomains` načítá celou tabulku historie (Prisma dělá `distinct` v paměti).
+Přepsat na `groupBy({ by: ['subdomain'] })`, chování beze změny.

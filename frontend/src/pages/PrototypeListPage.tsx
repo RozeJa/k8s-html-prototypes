@@ -1,6 +1,7 @@
 import type { KeyboardEvent, MouseEvent } from 'react';
 import {
   Alert,
+  Box,
   Button,
   Table,
   TableBody,
@@ -10,19 +11,23 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
-import { Link as RouterLink, useNavigate } from 'react-router';
-import { errorText } from '../api/client';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router';
 import { usePrototypes } from '../api/queries';
 import type { PrototypeListItem } from '../api/types';
 import { formatDateTime } from '../format';
 import { ExternalLink } from '../layout/ExternalLink';
+import { LoadAlert } from '../layout/LoadAlert';
 import { PageTitle } from '../layout/PageTitle';
-import { colors, fonts } from '../theme';
+import { colors, fitColumn, fonts, monoCell } from '../theme';
 
-const mono = { fontFamily: fonts.mono, whiteSpace: 'nowrap' } as const;
+/** Stav navigace z detailu po úspěšném smazání. */
+export interface DeletedState {
+  deleted: string;
+}
 
 export function PrototypeListPage() {
   const prototypes = usePrototypes();
+  const deleted = (useLocation().state as DeletedState | null)?.deleted;
 
   return (
     <>
@@ -40,10 +45,17 @@ export function PrototypeListPage() {
           Načítání…
         </Typography>
       )}
-      {prototypes.isError && (
-        <Alert severity="error">
-          Seznam prototypů se nepodařilo načíst. {errorText(prototypes.error)}
+      {deleted && (
+        <Alert severity="success" role="status" sx={{ mb: 2 }}>
+          Prototyp{' '}
+          <Box component="span" sx={{ fontFamily: fonts.mono }}>
+            {deleted}
+          </Box>{' '}
+          byl smazán.
         </Alert>
+      )}
+      {prototypes.isError && (
+        <LoadAlert subject="Seznam prototypů" error={prototypes.error} stale={!!prototypes.data} />
       )}
       {prototypes.data?.length === 0 && (
         <Typography>Zatím není nasazený žádný prototyp.</Typography>
@@ -60,9 +72,9 @@ function PrototypeTable({ items }: { items: PrototypeListItem[] }) {
         <TableHead>
           <TableRow sx={{ '& th': { whiteSpace: 'nowrap' } }}>
             <TableCell>Subdoména</TableCell>
-            <TableCell sx={{ width: '1%' }}>Aktuální verze</TableCell>
-            <TableCell sx={{ width: '1%' }}>Nahrál</TableCell>
-            <TableCell sx={{ width: '1%' }}>Nahráno</TableCell>
+            <TableCell sx={fitColumn}>Aktuální verze</TableCell>
+            <TableCell sx={fitColumn}>Nahrál</TableCell>
+            <TableCell sx={fitColumn}>Nahráno</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
@@ -81,8 +93,10 @@ function PrototypeRow({ item }: { item: PrototypeListItem }) {
   const version = item.currentVersion;
 
   // Odkaz na prototyp vede jinam než řádek, jeho klik ani Enter detail otevřít nesmí.
+  // Klik po označení textu myší je kopírování, ne volba řádku.
   const onClick = (event: MouseEvent) => {
-    if (!(event.target as Element).closest('a')) openDetail();
+    if ((event.target as Element).closest('a') || window.getSelection()?.toString()) return;
+    openDetail();
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Enter' && event.target === event.currentTarget) openDetail();
@@ -102,11 +116,11 @@ function PrototypeRow({ item }: { item: PrototypeListItem }) {
       <TableCell>
         <ExternalLink href={item.url}>{item.subdomain}</ExternalLink>
       </TableCell>
-      <TableCell sx={version ? mono : { color: colors.inkMuted, whiteSpace: 'nowrap' }}>
+      <TableCell sx={version ? monoCell : { color: colors.inkMuted, whiteSpace: 'nowrap' }}>
         {version ? `v${version.number}` : 'bez verze'}
       </TableCell>
-      <TableCell sx={mono}>{version?.uploadedBy}</TableCell>
-      <TableCell sx={mono}>{version && formatDateTime(version.uploadedAt)}</TableCell>
+      <TableCell sx={monoCell}>{version?.uploadedBy}</TableCell>
+      <TableCell sx={monoCell}>{version && formatDateTime(version.uploadedAt)}</TableCell>
     </TableRow>
   );
 }

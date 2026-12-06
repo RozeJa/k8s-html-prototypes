@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { PrototypeListItem } from '../api/types';
 import { server } from '../test/server';
@@ -22,6 +22,7 @@ const preventNavigation = (event: Event) => {
 };
 beforeEach(() => window.addEventListener('click', preventNavigation, true));
 afterEach(() => window.removeEventListener('click', preventNavigation, true));
+afterEach(() => window.getSelection()?.removeAllRanges());
 
 describe('seznam prototypů (AK-20)', () => {
   it('má sloupce subdoména, aktuální verze, kdo a kdy nahrál', async () => {
@@ -137,6 +138,21 @@ describe('navigace', () => {
     expect(router.state.location.pathname).toBe('/');
   });
 
+  it('klik po označení textu v řádku neotevře detail, text jde kopírovat', async () => {
+    const { router } = renderApp('/');
+    const cell = cells(await findRow('demo-klient'))[2];
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+
+    // fireEvent, protože user.click by při stisku tlačítka výběr zrušil.
+    fireEvent.click(cell);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(router.state.location.pathname).toBe('/');
+  });
+
   it('Enter na odkazu prototypu neotevře detail', async () => {
     const { user, router } = renderApp('/');
     const link = within(await findRow('demo-klient')).getByRole('link', { name: 'demo-klient' });
@@ -209,5 +225,18 @@ describe('načítání a chyba API', () => {
     );
     expect(within(main()).queryByRole('table')).not.toBeInTheDocument();
     expect(within(main()).queryByText('Zatím není nasazený žádný prototyp.')).not.toBeInTheDocument();
+  });
+
+  it('chyba opakovaného načtení nechá tabulku a řekne, že se seznam nepodařilo obnovit', async () => {
+    const { queryClient } = renderApp('/');
+    await findTable();
+
+    server.use(http.get('/api/prototypes', () => HttpResponse.json({ message: 'Databáze neodpovídá.' }, { status: 500 })));
+    await act(() => queryClient.refetchQueries({ queryKey: ['prototypes'] }));
+
+    const alert = await within(main()).findByRole('alert');
+    expect(alert).toHaveTextContent(/nepodařilo obnovit/);
+    expect(alert).toHaveTextContent('Databáze neodpovídá.');
+    expect(within(main()).getByRole('table')).toBeInTheDocument();
   });
 });

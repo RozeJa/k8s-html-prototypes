@@ -6,7 +6,7 @@ describe('routy', () => {
   it.each([
     ['/', 'Prototypy'],
     ['/prototypy/novy', 'Nový prototyp'],
-    ['/prototypy/p-demo-klient', 'Prototyp'],
+    ['/prototypy/p-demo-klient', 'demo-klient'],
     ['/prototypy/p-demo-klient/nova-verze', 'Nová verze'],
     ['/historie', 'Historie nasazení'],
   ])('%s má nadpis %s', async (path, heading) => {

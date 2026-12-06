@@ -46,7 +46,7 @@ export function UploadForm(props: UploadFormProps) {
 
 const checkErrorsOf = (error: unknown) =>
   error instanceof ApiError && error.status === 422
-    ? (error.body as CheckFailedResponse).errors
+    ? (error.body as CheckFailedResponse | null)?.errors
     : undefined;
 
 function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { config: Config }) {
