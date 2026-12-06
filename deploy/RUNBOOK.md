@@ -281,8 +281,9 @@ v `kustomization.yaml`.
 ## 4. Nasazení
 
 **Nikdy během nasazení prototypu.** Každý `apply` s novým tagem nebo ConfigMap a každý `rollout
-restart` ukončí běžící pod. Ten dostane SIGTERM, přestane přijímat požadavky a rozběhnuté změny
-dokončí, ale nejvýš za 120 s (`terminationGracePeriodSeconds`), pak ho kubelet zabije. Nahrání
+restart` ukončí běžící pod. Ten dostane SIGTERM, nové a na zámek čekající změny odmítne (`503`
+„Změnu teď nelze provést, zkuste to znovu.“), rozběhnuté změny dokončí a pak skončí, ale nejvýš
+za 120 s (`terminationGracePeriodSeconds`), pak ho kubelet zabije. Nahrání
 a zpracování velkého archivu trvá déle a skončilo by uprostřed, bez úklidu (SVC-06). Proto předem
 v kanálu týmu ohlásit, že se portál aktualizuje, a počkat, až nikdo nenasazuje.
 

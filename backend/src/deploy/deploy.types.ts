@@ -7,6 +7,8 @@ import type { CheckError } from '../checks/check-error';
 export interface DeployInput {
   user: SessionUser;
   simulate: Simulate | null;
+  /** Aborted when the client goes away, a change still waiting for its lock then does not run. */
+  signal: AbortSignal;
 }
 
 export interface UploadInput extends DeployInput {

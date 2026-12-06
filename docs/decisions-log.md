@@ -2048,3 +2048,80 @@ ukazateli zadání neurčuje.
 a yarn, nebo `alpine` s binárkou node (vazba na verzi musl a libstdc++); `sizeLimit` 5Gi; ruční
 `kubectl run --overrides` místo manifestu pomocného podu.
 **Stav:** čeká na potvrzení
+
+## 2026-12-06 B07 drobnost z review kolo 2 (FE): oddělovač tisíců v počtech
+**Kdo:** fe-dev
+**Rozhodnutí:**
+- `plural` ve `frontend/src/format.ts` formátuje počet přes `Intl.NumberFormat('cs-CZ')` jako
+  backend (`backend/src/common/czech.ts`), tisíce tedy dělí nezlomitelná mezera U+00A0:
+  nadpis „Kontrola neprošla: 19 999 chyb“ sedí se souhrnem „… a dalších 19 899 chyb.“. Pod tisíc
+  beze změny. Týká se i souhrnu historie („1 000 změn, …“), jiná místa `plural` nevolají.
+- `formatSize` zůstává bez oddělovače (`useGrouping: false`, „1023,5 kB“), čísla nad tisíc tam
+  vyjdou jen těsně pod hranicí jednotky a mezera by je četla jako dvě hodnoty.
+- `formatDateTime` dál mění nezlomitelné mezery na obyčejné, `plural` ne: U+00A0 v počtu brání
+  zalomení řádku uprostřed čísla.
+- Testy: `format.test.ts` (1 000, 1 002, 19 999, 1 234 567 s U+00A0; 151 a 999 bez oddělovače),
+  `CheckErrorList.test.tsx` (nadpis pro 1 000 a 19 999). Nadpis se ověřuje přes `textContent`,
+  protože přístupné jméno i `toHaveTextContent` U+00A0 mění na mezeru a rozdíl by neviděly.
+**Proč:** review B07 kolo 2, sjednocení s formátem backendu.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B08a/B09a Zámek, šetrné ukončení, 415 a české chyby (doladění po review)
+**Kdo:** be-dev
+**Rozhodnutí:**
+- **Mez rozpracovaných změn** `MAX_PENDING_CHANGES` (výchozí 10, aspoň 1): počítá změny v procesu,
+  které na zámek čekají i které ho drží, protože každá drží vlastní spojení do Postgresu. Další
+  změna dostane hned `503 „Změnu teď nelze provést, zkuste to znovu.“`. Mez je na proces, ne na
+  prototyp: spojení vyčerpá i hodně změn různých prototypů. 2 pody při rolling update = nejvýš
+  2 x (pool Prisma 10 + 10) spojení.
+- **`CHANGE_LOCK_TIMEOUT_MS`** (výchozí 300 000 = 5 min, 0 = bez limitu) jako `lock_timeout`
+  zamykacího spojení, pak `503`. Mění předpoklad Q-B08-2 (čekání bez omezení), viz Q-B08-3.
+  Spojení má `connectionTimeoutMillis` 5 s a TCP keepalive po 10 s (konstanty, ne proměnné), a po
+  připojení `SET client_connection_check_interval = 1000`: Postgres jinak uzavřené spojení
+  čekající na zámek nepozná, dokud zámek nedostane (Postgres pod 14 příkaz odmítne, jen varování
+  v logu a čekání se pak uvolní až se zámkem nebo po `lock_timeout`). `client.end()` se nečeká,
+  odpověď na něm nevisí; `pending` klesá hned.
+- **Klient odešel** (`res` `close` bez dokončení, `clientGone` v kontroleru, `DeployInput.signal`
+  pro všechny čtyři změny): čekání na zámek se zruší ukončením spojení a změna se neprovede.
+  Kontroluje se i hned po získání zámku. Klient odpověď nevidí, je to `503`.
+- **SIGTERM:** `main.ts` volá `enableShutdownHooks(['SIGTERM', 'SIGINT'])`.
+  `PrototypeLock.beforeApplicationShutdown` přestane brát změny (`503`), zruší čekající a počká
+  na běžící. Klient Prisma a S3 se zavírají až v `onApplicationShutdown` (dřív `onModuleDestroy`),
+  tj. po zavření HTTP serveru: Nest volá `onModuleDestroy` před `beforeApplicationShutdown`
+  a rozběhnutá změna by přišla o databázi. Čtení server obsluhuje dál, dokud změny neskončí.
+  Vlastní limit na dokončení aplikace nemá, hranicí je `terminationGracePeriodSeconds` (120 s)
+  a `stop_grace_period` v compose. Test spouští `src/main.ts` jako proces (`test/harness/lock.ts`
+  `startAppProcess`). V `test/storage-unreliable-s3.int-spec.ts` a `harness/s3-stub.ts` proto
+  přejmenované volání `onModuleDestroy()` na `onApplicationShutdown()`, test jinak beze změny.
+- **Hlášky 503:** návrat a smazání při chybě databáze při čtení prototypu nebo verze (`findVersion`
+  dřív `500`) vrací stejnou hlášku jako zámek; „Kontrolu nelze dokončit…“ zůstává jen u nahrání,
+  kde prototyp hledá kontrola.
+- **Obnovení u návratu selže:** `RestoreError` s číslem verze, na kterou ukazatel opravdu ukazuje
+  (vybraná, pokud se změna povedla, jinak původní), odpověď pak má správné
+  `currentVersionNumber` i `url` (stejně jako oprava B07).
+- **`versionNumber`** musí být `Number.isSafeInteger`, jinak `400`: `1e300` dřív prošlo jako celé
+  číslo a hláška 404 zněla „Verze 1e+300 neexistuje.“.
+- **415:** `current-version` a `DELETE` s neprázdným tělem (`Transfer-Encoding` nebo
+  `Content-Length` nad 0), které není `application/json`, vrací
+  `415 „Tělo požadavku musí být ve formátu JSON.“`. `Content-Length: 0` bez typu je bez těla
+  (Q-F04-2). Dřív `text/plain` i formulář prošly a smazání proběhlo naostro bez `simulate`.
+- **Chybová těla:** globální `HttpErrorFilter` (`src/common/http-error.filter.ts`, v `configureApp`)
+  odstraní z každé `HttpException` pole Nestu `statusCode` a `error`. Chyby, které Nest převádí
+  z Express a body-parseru (mají `cause`), dostanou český text: nevalidní JSON
+  `400 „Tělo požadavku není platný JSON.“`, ostatní „Požadavek nelze zpracovat.“. Výjimky
+  vytvořené řetězcem (`Chybí login.`) dají `{ message }` s tím řetězcem. Anglický text zůstává jen
+  u neznámé cesty Nestu („Cannot GET …“), ta se v portálu nevolá.
+- **`UPLOAD_REQUEST_TIMEOUT_MS`** musí být 0 nebo aspoň 60 000, jinak aplikace nenastartuje: Node
+  hodnotu pod `headersTimeout` (60 s) prohodí s ním a nižší limit by neplatil (ověřeno
+  v Node 24: `requestTimeout` 1 s s `headersTimeout` 3 s ukončil požadavek po 3 s).
+- Testy: `deploy-lock-b08a`, `deploy-shutdown`, `rollback-version-b08a`, `delete-prototype-b09a`,
+  `deploy-new-prototype-b08a`. Chyba čtení z databáze v testu: dočasné přejmenování sloupce
+  (`ALTER TABLE ... RENAME COLUMN`), protože role `prototypy` v compose je superuser a `REVOKE`
+  na ni nepůsobí. Částečné selhání mazání prefixu: `startS3Proxy` v `harness/s3-stub.ts` předává
+  vše do Garage a od zadané dávky odpoví na `POST ?delete` 500 (hlavička Host zůstává, podpis
+  platí).
+**Proč:** review B08 a B09 kolo 1 a B07 kolo 2; meze, časy a texty zadání neurčuje.
+**Alternativy:** mez jen na čekající změny jednoho prototypu (neomezí spojení), `pg_cancel_backend`
+z jiného spojení místo `client_connection_check_interval`, `return503OnClosing` Nestu (odmítl by
+i čtení), nastavit `headersTimeout` podle `UPLOAD_REQUEST_TIMEOUT_MS` místo validace.
+**Stav:** čeká na potvrzení

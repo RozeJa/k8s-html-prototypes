@@ -7,7 +7,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { contentType } from 'mime-types';
 import type { AgentOptions } from 'node:http';
 import { extname } from 'node:path/posix';
@@ -105,7 +105,7 @@ function createClient(
 }
 
 @Injectable()
-export class StorageService implements OnModuleDestroy {
+export class StorageService implements OnApplicationShutdown {
   /** Writes and deletes. Idle timeout, a long upload must not hit a total time limit. */
   private readonly s3: S3Client;
   /**
@@ -134,7 +134,8 @@ export class StorageService implements OnModuleDestroy {
     this.bucket = config.s3.bucket;
   }
 
-  onModuleDestroy(): void {
+  /** After the HTTP server, like the database client. */
+  onApplicationShutdown(): void {
     this.s3.destroy();
     this.reader.destroy();
   }

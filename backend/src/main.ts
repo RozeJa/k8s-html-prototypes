@@ -7,6 +7,8 @@ import { APP_CONFIG } from './config/config.module';
 
 async function bootstrap() {
   const app = configureApp(await NestFactory.create<NestExpressApplication>(AppModule));
+  // Kubernetes sends SIGTERM on a rolling update; running changes finish within the grace period.
+  app.enableShutdownHooks(['SIGTERM', 'SIGINT']);
   await app.listen(app.get<AppConfig>(APP_CONFIG).port);
 }
 void bootstrap();

@@ -533,3 +533,12 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
   `DeployController`) bez mezilehlých commitů, protože B08 a B09 se implementovaly během review B07.
   Rozdělit je po řádcích nejde, jsou proto v jednom commitu. Ponaučení: ticket, který staví na
   sdílené službě jiného ticketu, implementovat až po commitu té služby.
+
+## 2026-12-06 B08a/B09a hotovo, commit; Q01
+
+- 771/771 (+44 testů). SIGTERM ověřen v kontejneru: rozběhnuté nahrání doběhlo a zapsalo se do
+  historie, nová změna dostala 503. Agent zjistil, že Nest volá `onModuleDestroy` dřív než
+  `beforeApplicationShutdown`, takže zavírání DB a S3 přesunul do `onApplicationShutdown`, a že
+  Postgres zrušené čekání na zámek bez `client_connection_check_interval` nepozná.
+- **Rozhodnutí hlavního agenta:** bez dalšího kola review (doladění schválených ticketů, pokryté
+  testy a mutacemi); globální filtr chyb ověří QE proklikem celé aplikace.

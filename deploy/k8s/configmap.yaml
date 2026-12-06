@@ -42,6 +42,9 @@ data:
   # Empty: the check goes to https://<subdomain>.<domain>/ the way a visitor does (SVC-05).
   AVAILABILITY_CHECK_BASE_URL: ''
   AVAILABILITY_TIMEOUT_MS: '10000'
+  # Per pod; two pods during a rolling update hold up to 2 x (Prisma pool 10 + 10) connections.
+  MAX_PENDING_CHANGES: '10'
+  CHANGE_LOCK_TIMEOUT_MS: '300000'
 
   # The emptyDir of the Deployment, the root filesystem is read-only.
   TMP_DIR: /tmp

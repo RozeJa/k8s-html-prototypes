@@ -41,3 +41,4 @@ verze v B05 testy přežila).
   5. `findVersion` s chybou DB -> 503, ne 500.
   6. Testy: 503 ze zámku, nečitelný index.html vybrané verze, změny různých prototypů na sebe nečekají.
   7. api.md: 400 a 503 u `current-version`; `1e300` v hlášce.
+- Doladění B08a/B09a hotovo (771/771), bez dalšího kola review, ověřuje ho QE.

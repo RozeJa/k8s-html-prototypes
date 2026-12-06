@@ -327,3 +327,13 @@ u dalšího DNS providera.
 **Dopad, když neplatí:** delegovat `proto.rozekja.cz` (NS u WEDOS) k providerovi, kterého NPM umí
 (runbook kap. 2.6, cesta 2), nebo použít plugin WEDOS, pokud v NPM je a s WAPI funguje.
 **Odpověď:** (doplní se)
+
+## Q-B08-3 B08a Jak dlouho a kolik změn smí čekat na zámek?
+**Předpoklad:** nejvýš `MAX_PENDING_CHANGES` = 10 rozpracovaných změn na pod (čekajících
+i běžících) a čekání nejvýš `CHANGE_LOCK_TIMEOUT_MS` = 5 min, pak `503 „Změnu teď nelze provést,
+zkuste to znovu.“`. Nahrazuje předpoklad Q-B08-2 (čekání bez omezení), review B08 ho odmítlo.
+**Odůvodnění:** 24 čekajících změn vyčerpalo spojení Postgresu a shodilo i čtení a obsluhu. Malý tým
+souběžně mění nejvýš pár prototypů; držitel zámku s 1 GB archivem a timeouty notifikací doběhne
+v jednotkách minut. Opakování po `503` je pro uživatele snesitelnější než nedostupný portál.
+**Dopad, když neplatí:** jiné hodnoty v ConfigMap (`deploy/k8s/configmap.yaml`), bez změny kódu.
+**Odpověď:** (doplní se)

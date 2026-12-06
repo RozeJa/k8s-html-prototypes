@@ -8,8 +8,10 @@ import {
   Param,
   Post,
   Req,
+  UnsupportedMediaTypeException,
   UseInterceptors,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import type { DeployResult, Simulate } from '../api/api.types';
 import { MAX_DESCRIPTION_LENGTH } from '../api/config.controller';
 import { CurrentUser, type SessionUser } from '../auth/request';
@@ -31,6 +33,28 @@ export function formField(body: unknown, name: string): string | null {
   if (value === undefined || value === '') return null;
   if (typeof value !== 'string') throw badRequest(`Pole ${name} smí být uvedeno jen jednou.`);
   return value;
+}
+
+/** Aborted when the client goes away before its response is sent. */
+export function clientGone(req: Request): AbortSignal {
+  const controller = new AbortController();
+  const res = req.res!;
+  const abort = () => {
+    if (!res.writableFinished) controller.abort();
+  };
+  if (req.socket.destroyed) abort();
+  else res.once('close', abort);
+  return controller.signal;
+}
+
+/** A body the JSON parser skipped would be ignored and the change run without its parameters. */
+function requireJsonBody(req: Request): void {
+  const length = req.headers['content-length'];
+  const hasBody = req.headers['transfer-encoding'] !== undefined || (!!length && length !== '0');
+  if (hasBody && !req.is('application/json'))
+    throw new UnsupportedMediaTypeException({
+      message: 'Tělo požadavku musí být ve formátu JSON.',
+    });
 }
 
 /** `simulate` of an action, only with DEMO_FAULTS=true and only the values the action allows. */
@@ -77,13 +101,24 @@ export class DeployController {
   @HttpCode(200)
   setCurrentVersion(
     @Param('id') id: string,
+    @Req() req: Request,
     @Body() body: unknown,
     @CurrentUser() user: SessionUser,
   ): Promise<DeployResult> {
+    requireJsonBody(req);
     const { versionNumber, simulate } = (body ?? {}) as Record<string, unknown>;
-    const input = { user, simulate: parseSimulate(simulate, RETURN_SIMULATIONS, this.config) };
-    // A JSON number only, the FE sends the number from the detail.
-    if (typeof versionNumber !== 'number' || !Number.isInteger(versionNumber) || versionNumber < 1)
+    const input = {
+      user,
+      simulate: parseSimulate(simulate, RETURN_SIMULATIONS, this.config),
+      signal: clientGone(req),
+    };
+    // A JSON number only, the FE sends the number from the detail. Beyond the safe range JSON
+    // numbers are not exact and print as 1e+300.
+    if (
+      typeof versionNumber !== 'number' ||
+      !Number.isSafeInteger(versionNumber) ||
+      versionNumber < 1
+    )
       throw badRequest('Číslo verze musí být celé číslo od 1.');
     return this.deploy.setCurrentVersion(id, versionNumber, input);
   }
@@ -93,11 +128,17 @@ export class DeployController {
   @HttpCode(200)
   delete(
     @Param('id') id: string,
+    @Req() req: Request,
     @Body() body: unknown,
     @CurrentUser() user: SessionUser,
   ): Promise<DeployResult> {
+    requireJsonBody(req);
     const { simulate } = (body ?? {}) as Record<string, unknown>;
-    const input = { user, simulate: parseSimulate(simulate, DELETE_SIMULATIONS, this.config) };
+    const input = {
+      user,
+      simulate: parseSimulate(simulate, DELETE_SIMULATIONS, this.config),
+      signal: clientGone(req),
+    };
     return this.deploy.deletePrototype(id, input);
   }
 
@@ -112,6 +153,12 @@ export class DeployController {
     if (description !== null && description.length > MAX_DESCRIPTION_LENGTH)
       throw badRequest(`Popis změny smí mít nejvýš ${MAX_DESCRIPTION_LENGTH} znaků.`);
     if (!req.file && !req.archiveTooLarge) throw badRequest('Chybí soubor s archivem ZIP.');
-    return { user, simulate, description, archivePath: req.file?.path ?? null };
+    return {
+      user,
+      simulate,
+      description,
+      archivePath: req.file?.path ?? null,
+      signal: clientGone(req),
+    };
   }
 }

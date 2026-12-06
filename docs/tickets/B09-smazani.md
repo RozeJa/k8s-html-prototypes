@@ -33,3 +33,4 @@ Integrační přes HTTP.
   4. Nevalidní JSON vrací anglický text Nestu a pole mimo kontrakt: jednotná česká `400 {message}`.
   5. Hláška 503 u smazání a návratu nemá být „Kontrolu nelze dokončit…“.
   6. Testy pro přeživší mutace (prohozený detail kroku, varování při nezapsané historii).
+- Doladění B08a/B09a hotovo (771/771), bez dalšího kola review, ověřuje ho QE.

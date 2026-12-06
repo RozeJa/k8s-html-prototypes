@@ -18,7 +18,7 @@ describe('B04: úložiště, které neodpovídá nebo hlásí chybu', () => {
   });
 
   afterEach(async () => {
-    storage?.onModuleDestroy();
+    storage?.onApplicationShutdown();
     await stub?.close();
   });
 

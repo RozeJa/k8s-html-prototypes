@@ -88,8 +88,8 @@ type Simulate = 'NEDOSTUPNOST' | 'CHYBA_ZAPISU' | 'CHYBA_MAZANI';
 | `GET /api/prototypes/:id` | - | `PrototypeDetail`, smazaný nebo neexistující `404` |
 | `POST /api/prototypes` | multipart: `subdomain`, `archive` (soubor), `description?`, `simulate?` | `200 DeployResult`, kontrola neprošla `422 {errors: CheckError[], total: number}` |
 | `POST /api/prototypes/:id/versions` | multipart: `archive`, `description?`, `simulate?` | jako výše |
-| `POST /api/prototypes/:id/current-version` | `{ versionNumber, simulate? }` | `200 DeployResult`, verze už je aktuální `409`, neexistuje `404` |
-| `DELETE /api/prototypes/:id` | `{ simulate? }` | `200 DeployResult` |
+| `POST /api/prototypes/:id/current-version` | `{ versionNumber, simulate? }` | `200 DeployResult`, verze už je aktuální `409`, neexistuje `404`, neplatný vstup `400`, změnu teď nelze provést `503` |
+| `DELETE /api/prototypes/:id` | `{ simulate? }` nebo bez těla | `200 DeployResult`, prototyp neexistuje `404`, neplatný vstup `400`, změnu teď nelze provést `503` |
 | `GET /api/history` | query `subdomain?`, `from?`, `to?` (ISO, interval `[from, to)`) | `{ entries: HistoryEntry[], summary: { total, failed } }` |
 | `GET /api/history/subdomains` | - | `string[]` všech subdomén v historii včetně smazaných prototypů |
 
@@ -109,3 +109,16 @@ type Simulate = 'NEDOSTUPNOST' | 'CHYBA_ZAPISU' | 'CHYBA_MAZANI';
   (např. subdoména dál obsluhuje neúspěšnou verzi, protože se nepodařilo vrátit ukazatel).
 - Databáze nedostupná během kontroly: `503 {"message": "Kontrolu nelze dokončit, zkuste to znovu."}`.
 - Chyby validace mimo kontrolu archivu: `400 {"message": string}`.
+- `current-version`: `versionNumber` musí být JSON celé číslo od 1 do `2^53 - 1`, jinak
+  `400 {"message": "Číslo verze musí být celé číslo od 1."}` (i `1e300`, které by se v hlášce 404
+  vypsalo jako `1e+300`). Číslo, které neexistuje: `404 {"message": "Verze N neexistuje."}`.
+- Změny téhož prototypu (nahrání, návrat, smazání) běží po jedné a další čekají. `503 {"message":
+  "Změnu teď nelze provést, zkuste to znovu."}`, když databáze při změně nebo při čtení prototypu
+  a verze (návrat, smazání) neodpoví, na předchozí změnu by se čekalo déle než
+  `CHANGE_LOCK_TIMEOUT_MS`, v procesu čeká nebo běží už `MAX_PENDING_CHANGES` změn, nebo se proces
+  ukončuje. Nic se nezmění a do historie nic nepřibude.
+- `current-version` a `DELETE` s neprázdným tělem jiného typu než `application/json`:
+  `415 {"message": "Tělo požadavku musí být ve formátu JSON."}`, nic se neprovede.
+- Tělo `application/json`, které není platný JSON (všechny cesty):
+  `400 {"message": "Tělo požadavku není platný JSON."}`. Chybová těla mají jen pole z tohoto
+  kontraktu, nikdy `statusCode` ani `error`.

@@ -48,6 +48,10 @@ export interface AppConfig {
   maxArchiveEntries: number;
   availabilityCheckBaseUrl: string | null;
   availabilityTimeoutMs: number;
+  /** Changes waiting for or holding a prototype lock in this process, each on its own connection. */
+  maxPendingChanges: number;
+  /** How long a change waits for the lock of its prototype, 0 = no limit. */
+  changeLockTimeoutMs: number;
   /** Where an uploaded archive is stored until its request ends, absolute. */
   tmpDir: string;
   demoFaults: boolean;
@@ -60,6 +64,7 @@ const DEFAULT_RESERVED_SUBDOMAINS = 'www portal api admin mail';
 const DEFAULT_ALLOWED_EXTENSIONS =
   'html htm css js mjs json map txt xml webmanifest png jpg jpeg gif svg webp avif ico woff woff2 ttf otf mp4 webm mp3 pdf';
 const MIN_SESSION_SECRET_LENGTH = 32;
+const MIN_REQUEST_TIMEOUT_MS = 60_000;
 
 /** Reads and validates the environment, throws an error naming every missing or invalid variable. */
 export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
@@ -138,12 +143,19 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     maxArchiveEntries: int('MAX_ARCHIVE_ENTRIES', 20_000),
     availabilityCheckBaseUrl: optional('AVAILABILITY_CHECK_BASE_URL'),
     availabilityTimeoutMs: int('AVAILABILITY_TIMEOUT_MS', 10000),
+    maxPendingChanges:
+      int('MAX_PENDING_CHANGES', 10) ||
+      (errors.push('MAX_PENDING_CHANGES must be a positive integer'), 10),
+    changeLockTimeoutMs: int('CHANGE_LOCK_TIMEOUT_MS', 300_000),
     tmpDir: resolve(optional('TMP_DIR') ?? tmpdir()),
     demoFaults: bool('DEMO_FAULTS'),
     authDevLogin: bool('AUTH_DEV_LOGIN'),
     frontendDistDir: frontendDistDir && resolve(frontendDistDir),
   };
 
+  // Node swaps a request timeout below its headers timeout (60 s) with it, the value would not apply.
+  if (config.uploadRequestTimeoutMs > 0 && config.uploadRequestTimeoutMs < MIN_REQUEST_TIMEOUT_MS)
+    errors.push(`UPLOAD_REQUEST_TIMEOUT_MS must be 0 or at least ${MIN_REQUEST_TIMEOUT_MS}`);
   if (config.sessionSecret && config.sessionSecret.length < MIN_SESSION_SECRET_LENGTH)
     errors.push(`SESSION_SECRET must have at least ${MIN_SESSION_SECRET_LENGTH} characters`);
   if (config.smtp.host && !config.smtp.from) errors.push('SMTP_FROM is required with SMTP_HOST');

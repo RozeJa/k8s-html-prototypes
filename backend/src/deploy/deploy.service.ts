@@ -28,7 +28,7 @@ import {
   type DeployTarget,
   type UploadInput,
 } from './deploy.types';
-import { PrototypeLock } from './prototype-lock';
+import { changeUnavailable, PrototypeLock } from './prototype-lock';
 import { STEP, StepLog } from './step-log';
 
 const SAVE_FAILED = 'Archiv se nepodařilo uložit jako novou verzi.';
@@ -84,7 +84,7 @@ export class DeployService {
 
     // Locked before it exists, so no other change gets to it before the deployment ends.
     const prototypeId = randomUUID();
-    return this.lock.run(prototypeId, async () => {
+    return this.lock.run(prototypeId, input.signal, async () => {
       await this.createActive(prototypeId, subdomain, input.user.login);
       const target: UploadTarget = {
         action: 'NOVY_PROTOTYP',
@@ -104,7 +104,7 @@ export class DeployService {
     await this.check(input, []);
     steps.ok(STEP.check);
 
-    return this.lock.run(prototypeId, async () => {
+    return this.lock.run(prototypeId, input.signal, async () => {
       const { versionNumber, previousNumber } = await this.reserveVersionNumber(prototypeId);
       const target: UploadTarget = {
         action: 'NOVA_VERZE',
@@ -127,8 +127,8 @@ export class DeployService {
     input: DeployInput,
   ): Promise<DeployResult> {
     if (!UUID.test(prototypeId)) throw prototypeNotFound();
-    return this.lock.run(prototypeId, async () => {
-      const prototype = await this.findActive(prototypeId);
+    return this.lock.run(prototypeId, input.signal, async () => {
+      const prototype = await this.findActive(prototypeId, changeUnavailable);
       const version = await this.findVersion(prototypeId, versionNumber);
       if (version.id === prototype.currentVersionId)
         throw new ConflictException({ message: `Verze ${versionNumber} už je aktuální.` });
@@ -142,14 +142,22 @@ export class DeployService {
         currentVersionNumber: versionNumber,
       };
       const steps = new StepLog();
+      const previousNumber = prototype.currentVersion?.number ?? null;
+      let moved = false;
       const failed = (error: string) =>
         this.outcome.fail(
-          { ...target, currentVersionNumber: prototype.currentVersion?.number ?? null },
+          { ...target, currentVersionNumber: previousNumber },
           steps,
           input.user,
           error,
           // Also after a failed change: writing the same pointer again does no harm.
-          () => this.pointAt(prototypeId, previousId),
+          async () => {
+            try {
+              await this.pointAt(prototypeId, previousId);
+            } catch (e) {
+              throw new RestoreError([e], moved ? versionNumber : previousNumber);
+            }
+          },
         );
 
       try {
@@ -158,6 +166,7 @@ export class DeployService {
         await this.faults.during(fault, async () => {
           this.faults.throwIfActive({ kind: 'write', prototypeId });
           await this.pointAt(prototypeId, version.id);
+          moved = true;
         });
         steps.ok(STEP.setCurrent, `Verze ${versionNumber}`);
       } catch (e) {
@@ -184,8 +193,8 @@ export class DeployService {
    */
   async deletePrototype(prototypeId: string, input: DeployInput): Promise<DeployResult> {
     if (!UUID.test(prototypeId)) throw prototypeNotFound();
-    return this.lock.run(prototypeId, async () => {
-      const { subdomain, currentVersion } = await this.findActive(prototypeId);
+    return this.lock.run(prototypeId, input.signal, async () => {
+      const { subdomain, currentVersion } = await this.findActive(prototypeId, changeUnavailable);
       const target = {
         action: 'SMAZANI' as const,
         prototypeId,
@@ -239,8 +248,8 @@ export class DeployService {
       throw new CheckFailedException(errors, subdomainErrors.length + archive.total);
   }
 
-  /** An active prototype with its current version; 503 like the check when the database fails. */
-  private async findActive(prototypeId: string) {
+  /** An active prototype with its current version; `unavailable` (503) when the database fails. */
+  private async findActive(prototypeId: string, unavailable = checkUnavailable) {
     // Postgres rejects a malformed uuid with an error, the client only needs to know it is not there.
     if (!UUID.test(prototypeId)) throw prototypeNotFound();
     let prototype;
@@ -251,20 +260,24 @@ export class DeployService {
       });
     } catch (e) {
       this.logger.error(oneLine(`Prototype lookup failed: ${describeError(e, [])}`));
-      throw checkUnavailable();
+      throw unavailable();
     }
     if (!prototype) throw prototypeNotFound();
     return prototype;
   }
 
   private async findVersion(prototypeId: string, versionNumber: number) {
-    const version =
-      versionNumber <= MAX_VERSION_NUMBER
-        ? await this.prisma.version.findUnique({
-            where: { prototypeId_number: { prototypeId, number: versionNumber } },
-            select: { id: true, description: true },
-          })
-        : null;
+    let version = null;
+    if (versionNumber <= MAX_VERSION_NUMBER)
+      try {
+        version = await this.prisma.version.findUnique({
+          where: { prototypeId_number: { prototypeId, number: versionNumber } },
+          select: { id: true, description: true },
+        });
+      } catch (e) {
+        this.logger.error(oneLine(`Version lookup failed: ${describeError(e, [])}`));
+        throw changeUnavailable();
+      }
     if (!version) throw new NotFoundException({ message: `Verze ${versionNumber} neexistuje.` });
     return version;
   }
