@@ -16,7 +16,6 @@ services:
       - '127.0.0.1:5433:5432'
     volumes:
       - postgres-data:/var/lib/postgresql
-      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ['CMD', 'pg_isready', '-U', 'prototypy', '-d', 'prototypy']
       interval: 2s
@@ -47,7 +46,7 @@ services:
       <<: *garage-env
       GARAGE_ADMIN_URL: http://garage:3903
       GARAGE_ADMIN_TOKEN: garage-dev-admin-token
-      BUCKETS: prototypes prototypes-test
+      BUCKETS: prototypes
     volumes:
       - ./docker/garage/init.mjs:/init.mjs:ro
     command: ['node', '/init.mjs']

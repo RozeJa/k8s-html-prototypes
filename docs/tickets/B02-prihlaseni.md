@@ -49,3 +49,5 @@ z docker compose). Atributy cookie.
   vrací 400 (dvě záložky, tlačítko Zpět), chybí test 403 u POST /auth/logout a smazání login cookie,
   `GET /assets/` vrací 500, v produkci se spoléhá na X-Forwarded-Proto (cookie bez `__Host-`),
   potvrzovací stránka odhlášení v Keycloaku (chybí id_token_hint), chybí test FRONTEND_DIST_DIR.
+- B02a (doladění) kolo 1: SCHVALENO. Doporučení přesunutá do D01 (NODE_ENV v compose profilu app,
+  test limitu rozpracovaných přihlášení, úklid DB při selhání bucketu).

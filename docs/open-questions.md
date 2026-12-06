@@ -65,7 +65,9 @@ se `Secure` a `redirect_uri` s `https`.
 **Odůvodnění:** viz rozhodnutí „HTTPS, redirect_uri a cookie podle požadavku“.
 **Dopad, když neplatí:** cookie bez `Secure` a `redirect_uri` s `http`, který Keycloak odmítne;
 ověřit při nasazení (runbook D01).
-**Odpověď:** (doplní se)
+**Odpověď:** nespoléhat na to. TLS v produkci končí na NPM a Envoy Gateway může `X-Forwarded-Proto`
+přepsat na `http`. Se `NODE_ENV=production` je proto spojení vždy HTTPS bez ohledu na hlavičku
+(rozhodnutí „B02a V produkci vždy HTTPS bez ohledu na X-Forwarded-Proto“).
 
 ## Q-B02-4 B02 Co když firemní IdP nevrátí e-mail nebo jméno uživatele?
 **Předpoklad:** každý firemní účet má e-mail i jméno. Když v ID tokenu chybí, přihlášení projde,
@@ -99,4 +101,33 @@ má povolenou příponu).
 **Odůvodnění:** zadání výjimky nezná a zhotovitel má nahrát sestavený prototyp.
 **Dopad, když neplatí:** přidat konfigurovatelný seznam ignorovaných jmen; ignorované soubory by
 pak B07 ani neukládal.
+**Odpověď:** (doplní se)
+
+## Q-B02-5 B02 Přijme Keycloak při odhlášení prošlý id_token_hint?
+**Předpoklad:** ano. ID token platí v Keycloaku minuty, session portálu 8 h, takže při odhlášení
+je `id_token_hint` obvykle prošlý. Keycloak u `id_token_hint` ověřuje podpis, ne platnost, jak
+dovoluje OpenID Connect RP-Initiated Logout.
+**Odůvodnění:** test proti lokálnímu Keycloaku ověřuje jen čerstvý token, posunout čas Keycloaku
+v testu nejde.
+**Dopad, když neplatí:** Keycloak prošlý hint odmítne chybovou stránkou místo odhlášení; pak hint
+posílat jen do vypršení tokenu (`exp` v session), jinak odhlásit s potvrzovací stránkou jako dřív.
+**Odpověď:** (doplní se)
+Ověřeno reviewerem B02a 2026-12-06 na Keycloaku 26.8.2: prošlý `id_token_hint` (15 s i 140 s po `exp`, i po vypršení SSO session) Keycloak přijme a odhlásí bez potvrzení. Firemní IdP jiné verze může být jiný.
+
+## Q-B03-4 B03 Je archiv se šifrovanou položkou nebo nepodporovanou kompresí platný ZIP (K1)?
+**Předpoklad:** ne, takový archiv dostane jen chybu K1 „Soubor není platný archiv ZIP.“
+**Odůvodnění:** formálně jde o ZIP, ale portál ho nerozbalí (heslo, metoda jiná než stored
+a deflate). Bez odmítnutí v kontrole by selhalo až uložení verze, s neúspěchem v historii
+a e-mailem, ačkoli FR-07 chce vadný archiv odmítnout před uložením.
+**Dopad, když neplatí:** zvláštní hláška (např. „Archiv je šifrovaný.“) pod K1, nebo vyhodnotit
+i ostatní pravidla; úprava `ArchiveChecker.checkEntries`.
+**Odpověď:** (doplní se)
+
+## Q-B04-1 B04 Přesměrovat `/docs` na `/docs/`?
+**Předpoklad:** ne, `/docs` vrátí 404 (objekt `docs` neexistuje), `index.html` složky se vrací jen
+pro cestu končící `/`.
+**Odůvodnění:** FR-09 a ticket B04 popisují jen cestu končící `/`. Přesměrování by vyžadovalo další
+dotaz do S3 na každý chybějící soubor.
+**Dopad, když neplatí:** při 404 zkusit `<cesta>/index.html` a vrátit `301` na `<cesta>/`; test
+„/docs bez lomítka vrátí 404“ se změní.
 **Odpověď:** (doplní se)

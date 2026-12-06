@@ -5,9 +5,10 @@ module.exports = {
   transform: { '^.+\\.ts$': 'ts-jest' },
   testEnvironment: 'node',
   globalSetup: '<rootDir>/test/harness/global-setup.ts',
+  globalTeardown: '<rootDir>/test/harness/global-teardown.ts',
   setupFiles: ['<rootDir>/test/harness/setup-env.ts'],
   setupFilesAfterEnv: ['<rootDir>/test/harness/setup-each.ts'],
-  // One shared database and bucket.
+  // One database and bucket per run, shared by all test files.
   maxWorkers: 1,
   testTimeout: 30000,
 };

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { loadConfig } from '../src/config/config';
 import { startApp } from './harness';
 
@@ -137,5 +140,19 @@ describe('Start aplikace', () => {
     const { output } = await startApp(process.env);
 
     expect(output).toContain('successfully started');
+  });
+
+  it('B02a: FRONTEND_DIST_DIR bez index.html: aplikace nenastartuje a řekne proč', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'portal-fe-empty-'));
+    try {
+      const { exitCode, output } = await startApp({ ...process.env, FRONTEND_DIST_DIR: dir });
+
+      expect(output).not.toContain('successfully started');
+      expect(output).toContain('FRONTEND_DIST_DIR');
+      expect(exitCode).not.toBe(0);
+      expect(exitCode).not.toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

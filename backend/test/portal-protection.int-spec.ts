@@ -86,6 +86,14 @@ describe('B02: ochrana portálu a servírování sestaveného FE', () => {
       }
     });
 
+    it.each(['/assets/', '/assets/podslozka/'])(
+      'B02a: %s bez souboru je 404, ne chyba serveru',
+      async (path) => {
+        for (const agent of [t.portal(), await user()])
+          await agent.get(path).redirects(0).expect(404);
+      },
+    );
+
     it.each([
       '/assets/%2e%2e/%2e%2e/secret.txt',
       '/assets/..%2f..%2fsecret.txt',

@@ -9,6 +9,10 @@ import { requestOrigin, type SessionUser } from './request';
 
 const SESSION_SECONDS = 8 * 60 * 60;
 const LOGIN_SECONDS = 10 * 60;
+/** Logins started in other tabs that may still complete. */
+const MAX_PENDING_LOGINS = 3;
+/** Keeps the session cookie under about 3 kB, browsers drop cookies over 4 kB. */
+const MAX_ID_TOKEN_LENGTH = 2000;
 
 /** Cookie purpose, also the token audience, so a login cookie never passes as a session. */
 type Purpose = 'session' | 'login';
@@ -30,7 +34,7 @@ export interface LoginTransaction {
 export class SessionService {
   private readonly key: Uint8Array;
 
-  constructor(@Inject(APP_CONFIG) config: AppConfig) {
+  constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {
     this.key = createHash('sha256').update(config.sessionSecret).digest();
   }
 
@@ -42,20 +46,43 @@ export class SessionService {
     );
   }
 
-  async writeUser(req: Request, res: Response, user: SessionUser): Promise<void> {
-    await this.write(req, res, 'session', { ...user }, SESSION_SECONDS);
+  /** The ID token lets the IdP log out without asking; a too large one is not kept. */
+  async writeUser(req: Request, res: Response, user: SessionUser, idToken?: string): Promise<void> {
+    const keep = idToken && idToken.length <= MAX_ID_TOKEN_LENGTH;
+    await this.write(req, res, 'session', { ...user, ...(keep && { idToken }) }, SESSION_SECONDS);
   }
 
-  readLogin(req: Request): Promise<LoginTransaction | null> {
-    return this.read(req, 'login', ({ state, nonce, verifier }) =>
-      typeof state === 'string' && typeof nonce === 'string' && typeof verifier === 'string'
-        ? { state, nonce, verifier }
-        : null,
+  readIdToken(req: Request): Promise<string | null> {
+    return this.read(req, 'session', ({ idToken }) =>
+      typeof idToken === 'string' ? idToken : null,
     );
   }
 
-  async writeLogin(req: Request, res: Response, transaction: LoginTransaction): Promise<void> {
-    await this.write(req, res, 'login', { ...transaction }, LOGIN_SECONDS);
+  /** Keeps logins started earlier, so a tab that started first can still finish. */
+  async addLogin(req: Request, res: Response, transaction: LoginTransaction): Promise<void> {
+    const pending = [transaction, ...(await this.readLogins(req))].slice(0, MAX_PENDING_LOGINS);
+    await this.write(req, res, 'login', { pending }, LOGIN_SECONDS);
+  }
+
+  /** Removes and returns the login started with `state`, others stay pending. */
+  async takeLogin(req: Request, res: Response, state: string): Promise<LoginTransaction | null> {
+    const pending = await this.readLogins(req);
+    const rest = pending.filter((t) => t.state !== state);
+    if (rest.length) await this.write(req, res, 'login', { pending: rest }, LOGIN_SECONDS);
+    else this.clear(req, res, 'login');
+    return pending.find((t) => t.state === state) ?? null;
+  }
+
+  private async readLogins(req: Request): Promise<LoginTransaction[]> {
+    const isLogin = (t: unknown): t is LoginTransaction =>
+      ['state', 'nonce', 'verifier'].every(
+        (key) => typeof (t as Record<string, unknown> | null)?.[key] === 'string',
+      );
+    return (
+      (await this.read(req, 'login', ({ pending }) =>
+        Array.isArray(pending) ? pending.filter(isLogin) : null,
+      )) ?? []
+    );
   }
 
   clear(req: Request, res: Response, purpose: Purpose): void {
@@ -97,7 +124,7 @@ export class SessionService {
 
   // Host-only and __Host- on HTTPS: prototypes on sibling subdomains must not set or read it.
   private cookie(req: Request, purpose: Purpose): { name: string; options: CookieOptions } {
-    const { secure } = requestOrigin(req);
+    const { secure } = requestOrigin(req, this.config);
     const base = COOKIE_BASE[purpose];
     return {
       name: secure ? `__Host-${base}` : base,

@@ -30,3 +30,10 @@ Jakýkoli zásah do infrastruktury. Nic se neaplikuje, jen se připraví a ově�
 1. `docker compose --profile app up` rozjede appku, přihlášení přes Keycloak a UC-01 projde v prohlížeči.
 2. AK-23 v kontejneru: `test` přidaný do `RESERVED_SUBDOMAINS` a restart, subdoména odmítnuta S2.
 3. Manifesty projdou `kubectl apply --dry-run=client` (kubectl v dockeru) a nemají tajemství.
+
+## Doplněno z review B02a
+
+Se `NODE_ENV=production` aplikace bere každé spojení jako HTTPS (cookie `__Host-`, https redirect_uri).
+Compose profil `app` běží lokálně po HTTP, proto tam `NODE_ENV` nesmí být `production` (nebo musí jít
+lokálně přes HTTPS). Doplnit test, že login cookie drží nejvýš 3 rozpracovaná přihlášení (mutace
+limitu v B02a přežila). Harness: když selže založení bucketu, uklidit už založenou DB.

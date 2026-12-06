@@ -643,3 +643,198 @@ na jednom místě, barevná plocha ani stín nejsou potřeba.
 **Alternativy:** výsledek vedle formuláře ve dvou sloupcích (na 1024px by log kroků zalamoval);
 kontrola velikosti archivu ve FE (zdvojení K2 a skrytí ostatních chyb).
 **Stav:** čeká na potvrzení
+
+## 2026-12-06 B02a V produkci vždy HTTPS bez ohledu na X-Forwarded-Proto
+**Kdo:** be-dev (doladění B02 po review)
+**Rozhodnutí:** mění záznam „B02 HTTPS, redirect_uri a cookie podle požadavku“. Se `NODE_ENV=production`
+je každý požadavek HTTPS: `__Host-portal_session` a `__Host-portal_login` se `Secure`, `redirect_uri`
+i `post_logout_redirect_uri` s `https`, ať `X-Forwarded-Proto` říká cokoli. Mimo produkci rozhoduje
+hlavička jako dosud (lokální HTTP, testy HTTPS přes hlavičku). Rozhoduje `requestOrigin(req, config)`
+v `backend/src/auth/request.ts`.
+**Proč:** TLS v produkci končí na NPM a Envoy Gateway může `X-Forwarded-Proto` přepsat na `http`
+(odpověď na Q-B02-3). Portál se v produkci po HTTP nikdy neobsluhuje, takže žádná proměnná navíc.
+**Alternativy:** proměnná `PORTAL_URL`; důvěřovat `X-Forwarded-Proto` a nastavit Gateway (závisí
+na infrastruktuře, na kterou se nesahá).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B02a Callback: rozpracovaná přihlášení z více záložek a návrat se session
+**Kdo:** be-dev (doladění B02 po review)
+**Rozhodnutí:** mění body o cookie přihlášení a neúspěšném callbacku v záznamech „B02 Podrobnosti
+přihlášení a ochrany, které testy vyžadují“ a „B02 Implementace přihlášení a ochrany portálu“.
+- Cookie přihlášení (`portal_login`, na HTTPS `__Host-portal_login`) nese seznam nejvýš 3 posledních
+  rozpracovaných přihlášení (`state`, `nonce`, `verifier`), nejnovější první. `/auth/login` přidá nové
+  a cookie obnoví na 10 minut. Callback z něj vezme jen přihlášení se svým `state`; zbylá zapíše zpět,
+  když nezbude žádné, cookie smaže. Druhá záložka tak první nepřepíše.
+- Callback, který selže (žádné přihlášení s daným `state`, chyba výměny kódu, zrušení u IdP), přesměruje
+  `302 /`, když požadavek nese platnou session (tlačítko Zpět, druhá záložka po přihlášení v první).
+  Bez session vrací `400` jako dosud. Podařený callback vždy zapíše novou session (druhá záložka
+  přihlášená jako jiný uživatel přepne uživatele).
+**Proč:** chyba po už dokončeném přihlášení uživatele jen mate. Jedna cookie se seznamem místo cookie
+pojmenované podle `state`: počet cookie neroste s každým otevřením `/auth/login` (hlavička Cookie nad
+16 kB by Node odmítl `431`).
+**Alternativy:** cookie `portal_login_<state>` pro každé přihlášení (jednodušší čtení, ale neomezený
+počet cookie po dobu 10 minut).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B02a Odhlášení s id_token_hint
+**Kdo:** be-dev (doladění B02 po review)
+**Rozhodnutí:** mění bod o `logoutUrl` v záznamu „B02 Podrobnosti přihlášení a ochrany, které testy
+vyžadují“. Session po přihlášení přes OIDC nese i ID token (v JWE, ven se nedostane), `logoutUrl`
+pak obsahuje `id_token_hint` vedle `client_id` a `post_logout_redirect_uri` a Keycloak odhlásí bez
+potvrzovací stránky a přesměruje rovnou na portál (test proti lokálnímu Keycloaku). Lokálně má ID token
+1137 znaků a session cookie 1771 znaků. Delší ID token než 2000 znaků se do session neuloží (cookie by
+se blížila limitu 4 kB prohlížeče) a odhlášení pak proběhne jako dosud s potvrzovací stránkou. Session
+z dev-loginu ID token nemá, `logoutUrl` je beze změny.
+**Proč:** potvrzovací stránka Keycloaku po kliknutí na „Odhlásit“ je zbytečný krok navíc.
+**Alternativy:** ukládat ID token na serveru (stav, který aplikace jinak nemá).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B02a Drobnosti z review
+**Kdo:** be-dev (doladění B02 po review)
+**Rozhodnutí:**
+- `GET /assets/` a jiná cesta do `/assets/` bez souboru vrací `404` (dřív `500` z `res.sendFile('')`).
+- Nové testy: `POST /auth/logout` bez `X-Portal-Request` je `403` a session nesmaže; callback smaže
+  cookie přihlášení (i po zrušení u IdP); start selže, když `FRONTEND_DIST_DIR` neobsahuje `index.html`.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B02a Vlastní databáze a bucket pro každý běh integračních testů
+**Kdo:** be-dev (doladění B02 po review)
+**Rozhodnutí:** mění bod „Testovací databáze `prototypy_test`“ ze záznamů B01.
+- `test/harness/env.ts` vygeneruje id běhu `<sekundy base36>-<náhodné>` do `PORTAL_TEST_RUN`
+  (globalSetup ho vytvoří, workery Jestu ho zdědí). `testEnv` z něj skládá `DATABASE_URL`
+  (`prototypy_test_<id>`) a `S3_BUCKET` (`prototypes-test-<id>`). `testPrisma` a `testS3` berou
+  hodnoty z `testEnv`, ne z `process.env`, test měnící `process.env` je tak nepřesměruje.
+- globalSetup (`test/harness/run.ts`) založí databázi přes `CREATE DATABASE` v databázi `prototypy`,
+  spustí `prisma migrate deploy` a založí bucket přes S3 `CreateBucket`. globalTeardown databázi
+  smaže (`DROP DATABASE ... WITH (FORCE)`), bucket vyprázdní a smaže. Databáze a buckety přerušených
+  běhů starší než 6 hodin smaže další běh (čas je v názvu databáze, u bucketu `CreationDate`).
+- Vývojový klíč Garage dostal v `docker/garage/init.mjs` právo zakládat buckety (`UpdateKey`,
+  `allow.createBucket`), admin API Garage není z hostitele dostupné. Projeví se po `docker compose up -d`.
+- Sdílená `prototypy_test` (`docker/postgres/init.sql`) a bucket `prototypes-test` se už nepoužívají,
+  init skript Postgresu i bucket z `BUCKETS` jsou pryč. Ve stávajících volumech zůstanou, nevadí.
+- Ověřeno dvěma souběžnými běhy `test:int`: každý měl svou databázi, oba se stejným výsledkem
+  (127 prošlo, 72 červených testů B03), po doběhu žádná databáze ani bucket běhu nezůstaly.
+**Proč:** implementátor a reviewer spouštějí testy současně; sdílená databáze a bucket se navzájem
+mazaly v `beforeEach`.
+**Alternativy:** prefix klíčů ve sdíleném bucketu (aplikace by potřebovala proměnnou s prefixem
+jen kvůli testům); databáze podle PID (PID se v různých kontejnerech opakuje).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B03 Implementace kontrol, čtení ZIPu pro B07 a provider databáze
+**Kdo:** be-dev
+**Rozhodnutí:**
+- `yauzl` v `dependencies` a `@types/yauzl` v `devDependencies` workspace `backend` (instalace
+  `-w backend` z kořene, zámek v kořenovém `package-lock.json`).
+- Čtení archivu je oddělené od pravidel: `ZipArchive` v `src/checks/zip-archive.ts`
+  (`ZipArchive.open(path)`, `entries`, `openReadStream(entry)`, `close()`). Položka nese `path`
+  (jméno s `\` převedeným na `/`, tak ho hlásí chyby), `segments` (bez prázdných a `.` segmentů,
+  `segments.join('/')` je klíč pro uložení v B07), `isDirectory`, `isSymlink`, deklarovanou `size`
+  a `decodable`. `ArchiveChecker.check(path)` archiv otevře, vyhodnotí pravidla a zavře; B07 ho po
+  kontrole otevře znovu a proudově ukládá soubory (`!isDirectory`) pod `segments.join('/')`.
+  `openReadStream` kontroluje skutečnou velikost proti deklarované (`validateEntrySizes`).
+- K3 porovnává normalizované segmenty, `./index.html` tedy projde a B07 ho uloží jako `index.html`.
+- K1 se hlásí i tehdy, když některá položka je šifrovaná nebo komprimovaná metodou, kterou yauzl
+  nerozbalí (jiná než stored a deflate): B07 by takový archiv nerozbalil a FR-07 chce odmítnutí
+  před uložením. Viz Q-B03-4.
+- Chyba čtení dočasného souboru (`stat`) se neohlásí jako K1, propadne jako výjimka (500): jde
+  o chybu serveru, ne o vadný upload. Jako K1 se hlásí jen chyba čtení ZIPu z yauzl.
+- S2 i S3 se vyhodnotí obě (všechny chyby najednou), jen neplatný formát (S1) zbylá pravidla
+  přeskočí. Chyba DB se zaloguje (`Logger.error`) a vyhodí `ServiceUnavailableException`.
+- K2 hláška formátuje limit stejně jako `formatSize` na FE (cs-CZ, B/kB/MB/GB po 1024), funkce je
+  zkopírovaná do `archive-checker.ts`, protože BE a FE nesdílí kód.
+- `PrismaModule` (`src/prisma/`) je globální, poskytuje `PrismaService extends PrismaClient`
+  (adaptér `PrismaPg` s `DATABASE_URL`, připojí se při prvním dotazu, odpojí v `onModuleDestroy`)
+  a token `PrismaClient` přes `useExisting`. Služby injektují `PrismaClient`, testy jim předají
+  vlastního klienta. `ChecksModule` exportuje `ArchiveChecker` a `SubdomainChecker`. Oba moduly
+  jsou v `AppModule`, takže DI ověří každý test, který startuje aplikaci; B07 si `ChecksModule`
+  importuje do svého modulu.
+**Proč:** ticket B03 a zadání ponechává tyto podrobnosti na implementaci; B07 má znovu použít
+normalizaci cest a čtení položek bez druhé implementace.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 F03 Konce řádků v popisu změny
+**Kdo:** hlavní agent podle review F03
+**Rozhodnutí:** backend před kontrolou délky popisu a uložením převede `\r\n` na `\n` (doplněno do
+`api.md` a B07).
+**Proč:** reviewer zachytil, že Chrome i Firefox posílají z FormData každý konec řádku jako `\r\n`;
+500znakový popis s 10 řádky dorazil s 508 znaky a backend by ho odmítl, přestože ho formulář přijal.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B04 Rozhraní StorageService a FaultService (pro B07 až B09)
+**Kdo:** be-dev (testy B04)
+**Rozhodnutí:**
+- `StorageModule` (`src/storage/storage.module.ts`) exportuje `StorageService` a re-exportuje
+  `FaultsModule` (`src/faults/`), takže B07 až B09 i obsluha prototypů dostanou stejnou instanci
+  `FaultService`. Testy úložiště skládají modul `[ConfigModule, StorageModule]` bez `AppModule`,
+  testy obsluhy berou obě služby z aplikace přes `app.get(..., { strict: false })`: implementace
+  musí modul zapojit do `AppModule` (testy B04 ho nepřidávají, `app.module.ts` je v review B03).
+- `src/storage/storage.service.ts`:
+  ```ts
+  interface VersionRef { prototypeId: string; versionNumber: number }
+  interface FileToWrite { path: string; body: Readable | Uint8Array | string; size?: number }
+  interface StoredFile { body: Readable; contentType: string; contentLength: number }
+  function versionPrefix(v: VersionRef): string            // `<id>/v<n>/`, také Version.storagePath
+  class StorageService {
+    writeFiles(v: VersionRef, files: Iterable<FileToWrite> | AsyncIterable<FileToWrite>): Promise<string[]>
+    read(v: VersionRef, path: string): Promise<StoredFile | null>
+    deleteKeys(prototypeId: string, keys: readonly string[]): Promise<void>   // SVC-06
+    deletePrefix(prototypeId: string): Promise<void>                          // SVC-04
+  }
+  ```
+- Chyby (`src/storage/storage.errors.ts`): `writeFiles` odmítá jen `StorageWriteError` s `writtenKeys`
+  (klíče, které opravdu vznikly, i když selže zdroj souborů nebo proud položky) a `cause`;
+  `deleteKeys` a `deletePrefix` jen `StorageDeleteError` s `cause`. Příčina `InvalidStorageKeyError`
+  = klíč mimo `<id>/v<n>/` resp. `<id>/`, `SimulatedFaultError` = registrovaná simulace, jinak chyba S3
+  nebo zdroje. B07 až B09 tak chytají jednu třídu na operaci a text chyby do historie skládají samy.
+  `read` s cestou mimo verzi odmítne přímo `InvalidStorageKeyError`, chybějící objekt je `null`.
+- Platné klíče: `prototypeId` je UUID (malá písmena), `versionNumber` celé číslo >= 1, cesta je
+  neprázdná, relativní, bez `\`, bez prázdných segmentů a bez `.` a `..`. `deleteKeys` ověří všechny
+  klíče před prvním smazáním a smaže nic, když je některý neplatný. `deletePrefix('')` tedy nikdy
+  nevyprázdní bucket. Obojí maže po dávkách s nejvýš 1000 klíči, prefix čte se stránkováním.
+- Content-Type podle přípony z `mime-types` (bez ohledu na velikost písmen), neznámá přípona nebo
+  žádná `application/octet-stream`. Proud se nahrává bez načtení celého souboru do paměti
+  (test zapisuje 6 MiB proud).
+- `src/faults/fault.service.ts`:
+  ```ts
+  type Fault = { kind: 'serving'; subdomain: string }
+             | { kind: 'write'; prototypeId: string }
+             | { kind: 'delete'; prototypeId: string };
+  class FaultService {
+    register(f: Fault): () => void                         // vrací odregistrování
+    during<T>(f: Fault | null, fn: () => Promise<T>): Promise<T>
+    isActive(f: Fault): boolean
+  }
+  ```
+  Registrace téže chyby se sčítají a odregistrování je idempotentní, souběžné požadavky si chybu
+  nesundají. Subdoména se porovnává malými písmeny. `serving` = obsluha prototypu na subdoméně vrací
+  500 (AK-12, 13, 22); `write` = `writeFiles` prototypu selže před prvním zápisem (AK-27); `delete` =
+  `deleteKeys` i `deletePrefix` prototypu selžou a nic nesmažou (AK-26). B07 registruje `write` až
+  po založení prototypu (id), B08 pro `CHYBA_ZAPISU` (změna ukazatele v DB) ověří
+  `isActive({ kind: 'write', prototypeId })` a vyhodí `SimulatedFaultError` sám.
+  `FaultService` nezávisí na `DEMO_FAULTS`, parametr `simulate` hlídá API (B07).
+**Proč:** ticket B04 chce seznam zapsaných klíčů pro SVC-06 a simulaci co nejvíc skutečnou cestou
+(plán, Simulace chyb). Jedna třída chyby na operaci a `writtenKeys` i při chybě zdroje dovolí B07
+uklidit přesně to, co vzniklo, ať selže archiv, limit velikosti nebo S3.
+**Alternativy:** `writeFile` po jednom souboru a seznam klíčů vede volající (každý volající by
+opakoval totéž); simulace jen podmínkou v B07 (netestovala by skutečnou obsluhu ani adaptér).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B04 Chování obsluhy prototypů, které testy vyžadují
+**Kdo:** be-dev (testy B04)
+**Rozhodnutí:**
+- Cesta se procentově dekóduje celá, pak dělí podle `/`. Segment `..` nebo `.`, zpětné lomítko
+  (i jako `%5c`) a neplatné kódování dají `404` (ne `500`). `..` vede na 404 i tehdy, když by cesta
+  zůstala uvnitř verze (`/docs/../styles.css`). Query string se ignoruje (`/styles.css?v=3`).
+- `/docs` bez koncového lomítka je `404`, nepřesměrovává se (Q-B04-1).
+- Jiná metoda než `GET` a `HEAD` vrátí `405` s `Allow: GET, HEAD` (RFC 9110), i na neexistující cestě.
+- Host prázdný, holá doména, host mimo doménu nebo s více labely: `404`. Host s portem a velkými
+  písmeny se obslouží (B02 `resolveSite`).
+- `Cache-Control: no-cache` a `X-Content-Type-Options: nosniff` testy ověřují u `200` na `GET`
+  i `HEAD`. Odpověď prototypu nenastavuje cookie.
+- Testy posílají cestu přes `rawRequest` (`test/harness/prototypes.ts`, `node:http`): supertest
+  ji parsuje přes WHATWG URL, který `..`, `%2e%2e` i `\` vyřeší ještě před odesláním, traversal by
+  na server vůbec nedorazil. Testovací data zakládá `seedPrototype` přímo v DB a bucketu
+  s explicitním `Content-Type`, test tak projde, ať obsluha bere typ z S3 nebo z přípony.
+**Proč:** ticket určuje pravidla cesty, ne tyto okraje; 500 na neplatném kódování by test
+dostupnosti a návštěvníci viděli jako výpadek.
+**Stav:** čeká na potvrzení

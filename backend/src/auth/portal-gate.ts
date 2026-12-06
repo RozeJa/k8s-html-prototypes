@@ -26,7 +26,8 @@ export class PortalGate {
     const path = req.path.toLowerCase();
     const dist = this.config.frontendDistDir;
     if (path.startsWith(ASSETS)) {
-      if (dist) sendAsset(res, dist, req.path.slice(ASSETS.length));
+      const asset = req.path.slice(ASSETS.length);
+      if (dist && asset) sendAsset(res, dist, asset);
       else res.sendStatus(404);
       return;
     }

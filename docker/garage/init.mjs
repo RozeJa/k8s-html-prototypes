@@ -1,4 +1,4 @@
-// Idempotent setup of the single-node Garage: layout, fixed dev key, buckets.
+// Idempotent setup of the single-node Garage: layout, fixed dev key allowed to create buckets, buckets.
 const api = process.env.GARAGE_ADMIN_URL;
 const headers = {
   Authorization: `Bearer ${process.env.GARAGE_ADMIN_TOKEN}`,
@@ -45,6 +45,8 @@ if (!(await call('GET', `GetKeyInfo?id=${accessKeyId}`))) {
   await call('POST', 'ImportKey', { accessKeyId, secretAccessKey, name: 'portal-dev' });
   console.log(`key ${accessKeyId} imported`);
 }
+// Every integration test run creates and deletes its own bucket.
+await call('POST', `UpdateKey?id=${accessKeyId}`, { allow: { createBucket: true } });
 
 for (const name of buckets) {
   const bucket =

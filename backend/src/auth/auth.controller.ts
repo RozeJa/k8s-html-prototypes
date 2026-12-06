@@ -34,7 +34,7 @@ export class AuthController {
 
   @Get('login')
   async login(@Req() req: Request, @Res() res: Response): Promise<void> {
-    const login = await this.oidc.startLogin(requestOrigin(req).origin).catch((error) => {
+    const login = await this.oidc.startLogin(this.origin(req)).catch((error) => {
       this.logger.error(`OIDC login could not start: ${String(error)}`);
       return null;
     });
@@ -45,23 +45,34 @@ export class AuthController {
         .send('Přihlašovací služba je nedostupná, zkuste to znovu.');
       return;
     }
-    await this.sessions.writeLogin(req, res, login.transaction);
+    await this.sessions.addLogin(req, res, login.transaction);
     res.redirect(302, login.url);
   }
 
   @Get('callback')
-  async callback(@Req() req: Request, @Res() res: Response): Promise<void> {
-    const transaction = await this.sessions.readLogin(req);
-    this.sessions.clear(req, res, 'login');
+  async callback(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Query('state') state?: string,
+  ): Promise<void> {
+    const transaction = await this.sessions.takeLogin(
+      req,
+      res,
+      typeof state === 'string' ? state : '',
+    );
     try {
       // Without the cookie from /auth/login the code may come from someone else's login.
-      if (!transaction) throw new Error('missing or invalid login cookie');
-      const url = new URL(req.originalUrl, requestOrigin(req).origin);
-      await this.sessions.writeUser(req, res, await this.oidc.finishLogin(url, transaction));
+      if (!transaction) throw new Error('no login was started with this state');
+      const url = new URL(req.originalUrl, this.origin(req));
+      const { user, idToken } = await this.oidc.finishLogin(url, transaction);
+      await this.sessions.writeUser(req, res, user, idToken);
     } catch (error) {
-      this.logger.warn(`Login callback refused: ${String(error)}`);
-      res.status(400).type('html').send(LOGIN_FAILED_PAGE);
-      return;
+      // Back button or another tab after the user is already in: nothing to fix, go home.
+      if (!(await this.sessions.readUser(req))) {
+        this.logger.warn(`Login callback refused: ${String(error)}`);
+        res.status(400).type('html').send(LOGIN_FAILED_PAGE);
+        return;
+      }
     }
     res.redirect(302, '/');
   }
@@ -72,8 +83,9 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ logoutUrl: string | null }> {
+    const idToken = await this.sessions.readIdToken(req);
     this.sessions.clear(req, res, 'session');
-    return { logoutUrl: await this.oidc.logoutUrl(requestOrigin(req).origin) };
+    return { logoutUrl: await this.oidc.logoutUrl(this.origin(req), idToken) };
   }
 
   @Get('dev-login')
@@ -92,5 +104,9 @@ export class AuthController {
       email: typeof email === 'string' ? email : '',
     });
     res.redirect(302, '/');
+  }
+
+  private origin(req: Request): string {
+    return requestOrigin(req, this.config).origin;
   }
 }

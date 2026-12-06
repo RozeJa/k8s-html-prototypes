@@ -1,4 +1,5 @@
 import request from 'supertest';
+import type TestAgent from 'supertest/lib/agent';
 import {
   createFrontendDist,
   createTestApp,
@@ -7,6 +8,8 @@ import {
   keycloakLogin,
   locationOf,
   oidcDiscovery,
+  portalHost,
+  SECURE_SESSION_COOKIE,
   SESSION_COOKIE,
   setCookies,
   testUsers,
@@ -41,6 +44,23 @@ describe('B02 bod 1, AK-01: přihlášení přes Keycloak (OIDC, code + PKCE)', 
   async function startLogin(agent = browser()) {
     const res = await agent.get('/auth/login').redirects(0).expect(302);
     return { agent, res, authUrl: new URL(locationOf(res)) };
+  }
+
+  /** Path and query Keycloak redirects back to after `username` logs in. */
+  async function callbackPath(authUrl: URL, username = 'jnovak') {
+    const callback = await keycloakLogin(authUrl.toString(), username);
+    return `${callback.pathname}${callback.search}`;
+  }
+
+  async function loggedIn(): Promise<{
+    agent: TestAgent;
+    callback: string;
+    res: request.Response;
+  }> {
+    const { agent, authUrl } = await startLogin();
+    const callback = await callbackPath(authUrl);
+    const res = await agent.get(callback).redirects(0).expect(302);
+    return { agent, callback, res };
   }
 
   it('AK-01: nepřihlášený GET / dostane 302 na /auth/login', async () => {
@@ -161,5 +181,197 @@ describe('B02 bod 1, AK-01: přihlášení přes Keycloak (OIDC, code + PKCE)', 
     // Keycloak answers an invalid client or redirect URI with 400.
     const idp = await fetch(logoutUrl!, { redirect: 'manual' });
     expect(idp.status).toBeLessThan(400);
+  });
+
+  it('B02a: callback smaže cookie přihlášení', async () => {
+    const { agent, res: login } = await startLogin();
+    const loginCookies = setCookies(login).map((c) => c.name);
+    expect(loginCookies.length).toBeGreaterThan(0);
+
+    const callback = await callbackPath(new URL(locationOf(login)));
+    const res = await agent.get(callback).redirects(0).expect(302);
+
+    for (const name of loginCookies) {
+      const cleared = findSetCookie(res, name);
+      expect(cleared && isCleared(cleared)).toBe(true);
+    }
+  });
+
+  it('B02a: zrušené přihlášení u IdP cookie přihlášení také smaže', async () => {
+    const { agent, res: login, authUrl } = await startLogin();
+    const state = authUrl.searchParams.get('state')!;
+
+    const res = await agent
+      .get(`/auth/callback?error=access_denied&state=${state}`)
+      .redirects(0)
+      .expect(400);
+
+    for (const { name } of setCookies(login)) {
+      const cleared = findSetCookie(res, name);
+      expect(cleared && isCleared(cleared)).toBe(true);
+    }
+  });
+
+  it('B02a: tlačítko Zpět (callback znovu se session) přesměruje na / a session zůstane', async () => {
+    const { agent, callback } = await loggedIn();
+
+    const res = await agent.get(callback).redirects(0).expect(302);
+
+    expect(locationOf(res)).toBe('/');
+    expect(findSetCookie(res, SESSION_COOKIE)).toBeUndefined();
+    expect((await agent.get('/api/me').expect(200)).body).toEqual(testUsers.jnovak);
+  });
+
+  it('B02a: callback s neplatným kódem se session přesměruje na /', async () => {
+    const agent = browser();
+    await agent.get(
+      '/auth/dev-login?login=jnovak&name=Jan%20Nov%C3%A1k&email=jnovak%40example.com',
+    );
+
+    const res = await agent
+      .get('/auth/callback?code=neplatny&state=podvrzeny-state-1234567890')
+      .redirects(0)
+      .expect(302);
+
+    expect(locationOf(res)).toBe('/');
+    await agent.get('/api/me').expect(200);
+  });
+
+  it('B02a: dvě záložky: přihlášení dokončí i první záložka, když druhá začala později', async () => {
+    const agent = browser();
+    const first = await startLogin(agent);
+    const second = await startLogin(agent);
+
+    const res = await agent
+      .get(await callbackPath(first.authUrl))
+      .redirects(0)
+      .expect(302);
+
+    expect(locationOf(res)).toBe('/');
+    expect(findSetCookie(res, SESSION_COOKIE)?.value).toBeTruthy();
+    expect((await agent.get('/api/me').expect(200)).body).toEqual(testUsers.jnovak);
+
+    // The second tab completes too, as whoever logs in there.
+    const other = await agent
+      .get(await callbackPath(second.authUrl, 'pdvorak'))
+      .redirects(0)
+      .expect(302);
+    expect(findSetCookie(other, SESSION_COOKIE)?.value).toBeTruthy();
+    expect((await agent.get('/api/me').expect(200)).body).toEqual(testUsers.pdvorak);
+  });
+
+  it('B02a: session po přihlášení přes Keycloak se vejde do cookie (nejvýš 3 kB)', async () => {
+    const { res } = await loggedIn();
+
+    const cookie = findSetCookie(res, SESSION_COOKIE)!;
+    expect(`${cookie.name}=${cookie.value}`.length).toBeLessThanOrEqual(3000);
+  });
+
+  it('B02a: odhlášení pošle id_token_hint, Keycloak odhlásí bez potvrzovací stránky', async () => {
+    const { agent } = await loggedIn();
+
+    const res = await agent.post('/auth/logout').set('X-Portal-Request', '1').expect(200);
+
+    const { logoutUrl } = res.body as { logoutUrl: string };
+    expect(new URL(logoutUrl).searchParams.get('id_token_hint')).toMatch(
+      /^[\w-]+\.[\w-]+\.[\w-]+$/,
+    );
+    const idp = await fetch(logoutUrl, { redirect: 'manual' });
+    expect(idp.status).toBe(302);
+    expect(idp.headers.get('location')).toBe(`http://${localPortal}/`);
+  });
+});
+
+describe('B02a: v produkci je spojení vždy HTTPS (TLS končí před Gateway)', () => {
+  const productionHost = 'portal.proto.localhost';
+  let t: TestApp;
+  let production: TestApp;
+
+  beforeAll(async () => {
+    const env = { ...process.env };
+    try {
+      // The describe above leaves it pointing to a directory it has removed.
+      process.env.FRONTEND_DIST_DIR = '';
+      t = await createTestApp();
+      Object.assign(process.env, { NODE_ENV: 'production', AUTH_DEV_LOGIN: 'false' });
+      production = await createTestApp();
+    } finally {
+      Object.assign(process.env, env);
+    }
+  });
+
+  afterAll(async () => {
+    await Promise.all([t.close(), production.close()]);
+  });
+
+  /** A valid `__Host-portal_session` value; dev-login is off in production, the secret is shared. */
+  async function secureSessionValue(): Promise<string> {
+    const res = await t
+      .portal()
+      .get('/auth/dev-login?login=jnovak&name=Jan%20Nov%C3%A1k&email=jnovak%40example.com')
+      .set('X-Forwarded-Proto', 'https')
+      .redirects(0)
+      .expect(302);
+    return findSetCookie(res, SECURE_SESSION_COOKIE)!.value;
+  }
+
+  const onProduction = () => request(production.url);
+
+  it.each([['http'], [undefined]])(
+    '/auth/login s X-Forwarded-Proto %s: https redirect_uri a cookie __Host- se Secure',
+    async (proto) => {
+      const req = onProduction().get('/auth/login').set('Host', productionHost).redirects(0);
+      if (proto) void req.set('X-Forwarded-Proto', proto);
+      const res = await req.expect(302);
+
+      expect(new URL(locationOf(res)).searchParams.get('redirect_uri')).toBe(
+        `https://${productionHost}/auth/callback`,
+      );
+      const cookies = setCookies(res);
+      expect(cookies.length).toBeGreaterThan(0);
+      for (const cookie of cookies) {
+        expect(cookie.name.startsWith('__Host-')).toBe(true);
+        expect(cookie.attributes['secure']).toBe(true);
+      }
+    },
+  );
+
+  it('session se čte z __Host-portal_session i s X-Forwarded-Proto: http', async () => {
+    const value = await secureSessionValue();
+
+    const res = await onProduction()
+      .get('/api/me')
+      .set('Host', portalHost)
+      .set('X-Forwarded-Proto', 'http')
+      .set('Cookie', `${SECURE_SESSION_COOKIE}=${value}`)
+      .expect(200);
+    expect(res.body).toEqual(testUsers.jnovak);
+
+    await onProduction()
+      .get('/api/me')
+      .set('Host', portalHost)
+      .set('X-Forwarded-Proto', 'http')
+      .set('Cookie', `${SESSION_COOKIE}=${value}`)
+      .expect(401);
+  });
+
+  it('odhlášení smaže __Host-portal_session se Secure a vrátí https post_logout_redirect_uri', async () => {
+    const value = await secureSessionValue();
+
+    const res = await onProduction()
+      .post('/auth/logout')
+      .set('Host', portalHost)
+      .set('X-Forwarded-Proto', 'http')
+      .set('X-Portal-Request', '1')
+      .set('Cookie', `${SECURE_SESSION_COOKIE}=${value}`)
+      .expect(200);
+
+    const cleared = findSetCookie(res, SECURE_SESSION_COOKIE);
+    expect(cleared && isCleared(cleared)).toBe(true);
+    expect(cleared?.attributes['secure']).toBe(true);
+    const { logoutUrl } = res.body as { logoutUrl: string };
+    expect(new URL(logoutUrl).searchParams.get('post_logout_redirect_uri')).toBe(
+      `https://${productionHost}/`,
+    );
   });
 });

@@ -164,3 +164,50 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
 - **Zjištěno:** souběžné běhy integračních testů (implementátor B03 a reviewer B02) si přes TRUNCATE
   mazaly data ve sdílené testovací DB. **Rozhodnutí hlavního agenta:** BE práce, která spouští testy,
   poběží sekvenčně; v B03 implementaci harness dostane vlastní DB pro každý běh, aby to šlo i souběžně.
+
+## 2026-12-06 B02 SCHVALENO a doladění; F03 IMPLEMENTACE, review kolo 1
+
+- **B02 review kolo 1 SCHVALENO**, 22 mutací, 5 přežilo. Hlavní agent z doporučení vybral ta, která
+  jsou skutečné chyby, a poslal je k doladění: v produkci brát spojení jako HTTPS (TLS končí na NPM,
+  Envoy může X-Forwarded-Proto přepsat a cookie by ztratila `__Host-`), `GET /assets/` vrací 500,
+  callback se session vrací 400; doplnit testy pro dvě přeživší mutace. K tomu izolovaná testovací DB
+  pro každý běh.
+- **F03 výsledek IMPLEMENTACE:** 145/145 testů beze změny testů; posun linky podle odeslaných bajtů
+  ověřen agentem proti zpomalenému serveru ve scratch (MSW to neumí).
+
+## 2026-12-06 B02a hotovo, review; B03 IMPLEMENTACE
+
+- **B02a výsledek:** všech 8 bodů, každá oprava začala testem, který chybu ukázal (9 červených před
+  opravou). Agent odmítl pojmenovat login cookie podle `state` (hromadění cookie, hlavička nad 16 kB
+  končí v Node 431) a místo toho drží v jedné cookie nejvýš 3 rozpracovaná přihlášení.
+- Integrační testy mají vlastní DB a bucket pro každý běh; dva souběžné běhy ověřeny.
+- Review B02a a implementace B03 běží souběžně (díky izolaci DB).
+
+## 2026-12-06 F03 review kolo 1: SCHVALENO
+
+- Reviewer ověřil posun linky podle bajtů vlastním zpomaleným serverem v obou prohlížečích a zachytil,
+  že prohlížeč v multipartu posílá konce řádků jako `\r\n` (500znakový popis dorazí s 508 znaky).
+  Hlavní agent to zapsal do kontraktu a ticketu B07, než se B07 začne implementovat.
+- Mezery v testech (6 přeživších mutací) a drobnosti přesunuty do F04, kde se komponenta znovu používá.
+
+## 2026-12-06 B03 IMPLEMENTACE hotovo, review; F04 TESTY; B04 TESTY
+
+- **B03 výsledek:** 199/199 testů, testy beze změny. ZipArchive připravený pro B07 (proudové čtení
+  s kontrolou skutečné velikosti).
+- **Prompt reviewer B03:** útočné archivy (zip bomb, ZIP64, cesty, Unicode, symlinky, šifrování),
+  vlastní zlé archivy ve scratch, mutační ověření.
+- Souběžně F04 TESTY (včetně mezer v testech převzatých z review F02 a F03) a B04 TESTY.
+
+## 2026-12-06 B04 TESTY hotovo
+
+- **Výsledek:** 96 červených ze správného důvodu, 17 zelených hlídá už platné 404. Agent zjistil, že
+  supertest normalizuje `..` a `%2e%2e` už před odesláním, takže testy traversalu posílají požadavek
+  přes `node:http` (jinak by testovaly nic).
+- **Rozhodnutí hlavního agenta:** implementace B04 počká na commit B02a a B03 (sahá do app.module
+  a SiteMiddleware, které jsou v review).
+
+## 2026-12-06 B02a review: SCHVALENO
+
+- Reviewer v izolovaném compose projektu zkrátil životnost tokenu přes admin API Keycloaku a ověřil
+  otevřenou otázku Q-B02-5 (prošlý id_token_hint funguje). Upozornil, že produkční režim „vždy HTTPS“
+  by rozbil lokální běh image po HTTP (D01).

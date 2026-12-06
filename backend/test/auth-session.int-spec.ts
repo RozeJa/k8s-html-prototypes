@@ -238,6 +238,15 @@ describe('B02: session a dev-login', () => {
       expect(cleared && isCleared(cleared)).toBe(true);
       await agent.get('/api/me').expect(401);
     });
+
+    it('B02a: POST /auth/logout bez X-Portal-Request vrací 403 a session nesmaže', async () => {
+      const agent = await t.loginAs('jnovak');
+
+      const res = await agent.post('/auth/logout').expect(403);
+
+      expect(findSetCookie(res, SESSION_COOKIE)).toBeUndefined();
+      await agent.get('/api/me').expect(200);
+    });
   });
 });
 

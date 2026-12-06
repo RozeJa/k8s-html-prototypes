@@ -31,7 +31,10 @@ export class OidcService {
   }
 
   /** `callbackUrl` is the full URL the IdP redirected to; without the query it is the redirect_uri. */
-  async finishLogin(callbackUrl: URL, transaction: LoginTransaction): Promise<SessionUser> {
+  async finishLogin(
+    callbackUrl: URL,
+    transaction: LoginTransaction,
+  ): Promise<{ user: SessionUser; idToken?: string }> {
     const tokens = await oidc.authorizationCodeGrant(await this.discover(), callbackUrl, {
       pkceCodeVerifier: transaction.verifier,
       expectedState: transaction.state,
@@ -43,16 +46,19 @@ export class OidcService {
     if (typeof login !== 'string' || !login) throw new Error('ID token has no preferred_username');
     const name = typeof claims?.name === 'string' && claims.name ? claims.name : login;
     const email = typeof claims?.email === 'string' ? claims.email : '';
-    return { login, name, email };
+    return { user: { login, name, email }, idToken: tokens.id_token };
   }
 
-  /** `null` when the IdP is unreachable, the portal session is gone anyway. */
-  async logoutUrl(origin: string): Promise<string | null> {
+  /**
+   * `null` when the IdP is unreachable, the portal session is gone anyway. Without `idTokenHint`
+   * (dev-login) Keycloak asks the user to confirm, and needs client_id to accept the redirect.
+   */
+  async logoutUrl(origin: string, idTokenHint: string | null): Promise<string | null> {
     try {
-      // Keycloak refuses post_logout_redirect_uri without id_token_hint unless client_id is sent.
       return oidc.buildEndSessionUrl(await this.discover(), {
         client_id: this.config.oidc.clientId,
         post_logout_redirect_uri: `${origin}/`,
+        ...(idTokenHint && { id_token_hint: idTokenHint }),
       }).href;
     } catch {
       return null;
