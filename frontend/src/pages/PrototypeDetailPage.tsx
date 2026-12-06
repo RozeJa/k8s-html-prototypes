@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   Alert,
   Box,
@@ -34,7 +34,7 @@ import { HistoryTable } from '../history/HistoryTable';
 import { ExternalLink } from '../layout/ExternalLink';
 import { LoadAlert } from '../layout/LoadAlert';
 import { PageTitle } from '../layout/PageTitle';
-import { colors, fitColumn, fonts, monoCell } from '../theme';
+import { colors, fitColumn, focusRing, fonts, monoCell } from '../theme';
 import type { DeletedState } from './PrototypeListPage';
 
 /** Šířka průběhu a výsledku, stejná jako sloupec formuláře nahrání. */
@@ -98,7 +98,9 @@ function LoadedDetail({ detail, refreshError }: { detail: PrototypeDetail; refre
   const [confirmDelete, setConfirmDelete] = useState(false);
   const versionsId = useId();
   const historyId = useId();
+  const resultRef = useRef<HTMLDivElement>(null);
   const path = `/api/prototypes/${encodeURIComponent(detail.id)}`;
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['prototypes'] });
 
   const change = useMutation({
     mutationFn: ({ simulate, ...request }: Change) => {
@@ -112,9 +114,7 @@ function LoadedDetail({ detail, refreshError }: { detail: PrototypeDetail; refre
     },
     // Akce zůstanou neaktivní, dokud nedorazí čerstvá data, aby nešlo kliknout na zastaralý řádek.
     onSuccess: async (result) => {
-      if (result.action !== 'SMAZANI' || result.outcome !== 'USPECH') {
-        return queryClient.invalidateQueries({ queryKey: ['prototypes'] });
-      }
+      if (result.action !== 'SMAZANI' || result.outcome !== 'USPECH') return refresh();
       // Seznam bez smazaného hned, ne až po novém načtení.
       queryClient.setQueryData<PrototypeListItem[]>(['prototypes'], (list) =>
         list?.filter((p) => p.id !== detail.id),
@@ -124,8 +124,15 @@ function LoadedDetail({ detail, refreshError }: { detail: PrototypeDetail; refre
       queryClient.removeQueries({ queryKey: ['prototypes', detail.id], exact: true });
       return queryClient.invalidateQueries({ queryKey: ['prototypes'], exact: true });
     },
+    // 409 nebo 404 znamená, že stránka ukazuje zastaralý stav; 500 mohl stav změnit napůl.
+    onError: refresh,
   });
   const pending = change.isPending;
+
+  // Stisknuté tlačítko je během akce neaktivní nebo zmizí, fokus by spadl na body.
+  useEffect(() => {
+    if (change.submittedAt) resultRef.current?.focus();
+  }, [change.submittedAt]);
 
   return (
     <>
@@ -168,7 +175,11 @@ function LoadedDetail({ detail, refreshError }: { detail: PrototypeDetail; refre
       {refreshError && <LoadAlert subject="Údaje prototypu" error={refreshError} stale />}
 
       {(pending || change.data || change.isError) && (
-        <Box sx={{ maxWidth: COLUMN, mb: 4 }}>
+        <Box
+          ref={resultRef}
+          tabIndex={-1}
+          sx={{ maxWidth: COLUMN, mb: 4, '&:focus-visible': focusRing }}
+        >
           {change.isError ? (
             <Alert severity="error">
               {failedSentence(change.variables)} {errorText(change.error)}

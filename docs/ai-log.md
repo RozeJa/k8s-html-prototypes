@@ -333,3 +333,42 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
   a zjistil, že `closeAfterTransition={false}` je nutné hlavně kvůli jsdom (nevyvolá `transitionend`),
   v prohlížečích ověřil, že nic nerozbije. Pozor, decisions-log uvádí 225 ms, přechod MUI má 195 ms.
 - Měřil vzhled přes computed style proti design.md. Mutační zkouška 43/57, mezery přesunuty do F05.
+
+## 2026-12-06 B06a doladění hotovo
+
+- Všech 8 oprav začalo padajícím testem. Testy přihlášení teď běží přes skutečné TLS (certifikát
+  generovaný při běhu, žádný klíč v repu). Nově odhalená chyba: chyby z undici jsou pod Jestem z jiného
+  realmu, `instanceof Error` selhal a důvod v logu chyběl (opraveno `util.types.isNativeError`).
+- **Rozhodnutí hlavního agenta:** B06 bylo schválené, doladění vzniklo z jeho doporučení a je pokryté
+  testy, další kolo review se nespouští. Commit po B03 a B04 (sdílí config.ts a package.json).
+
+## 2026-12-06 B03 oprava kola 2 hotova, review kolo 3
+
+- Archivy reviewera (68 až 984 MB) teď dostanou K2 za 2 až 6 ms při RSS do 93 MB, nejhorší archiv
+  v rozpočtu běží 2,3 s asynchronně a event loop blokuje nejvýš 4 ms. Kontrola znaků sjednocena
+  přes `storage/key-chars.ts` z B04.
+- Velikost centrálního adresáře hlášená jako K2, ne K1 (archiv je platný ZIP, odmítá se kvůli
+  zdrojům). Offset adresáře se bere z interního API yauzl, hlídá ho test.
+
+## 2026-12-06 F05 IMPLEMENTACE hotovo, review
+
+- **Výsledek:** 262/262 FE testů, testy F05 prošly napoprvé bez úprav. Doplňky z review F04 opraveny
+  s novými testy, každý ověřen ručně vloženou mutací.
+- Agent odmítl `role="status"` pro výsledek akce (rozbil by existující test kvůli ještě neodpojenému
+  detailu) a použil `aria-live` s přesunem fokusu.
+- **Prompt reviewer F05:** ověřit, že parametry z FE přijme skutečný backend B05.
+
+## 2026-12-06 B04 oprava kola 1 hotova, review kolo 2
+
+- 524/524. Dva klienti S3 (zápis a čtení) s timeouty, aby pomalí návštěvníci nezablokovali nasazení.
+  Agent sám našel vadný vlastní test (procházel i bez timeoutu, protože za chybu bral vypršení
+  limitu testu) a opravil ho. Upravil jeden existující test (writtenKeys teď obsahuje i selhaný klíč),
+  zapsáno v decisions-log.
+
+## 2026-12-06 F05 review: SCHVALENO, commit; F05a
+
+- Reviewer vložil data AK-18 včetně záznamů přesně na hranicích měsíce do DB skutečného backendu
+  a ověřil FE proti němu. Zjistil, že test „hláška zůstane vidět“ prochází i s mutací, kterou
+  implementátor v decisions-log uvedl jako zabitou (test kontroluje dřív, než React překreslí).
+  Chromium posílá hodnotu pole data po každé číslici roku, rok 0020 pak backend odmítne a ukáže
+  technickou hlášku.

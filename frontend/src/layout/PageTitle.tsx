@@ -8,10 +8,13 @@ import { colors } from '../theme';
  */
 export function PageTitle({
   children,
+  id,
   action,
   subtitle,
 }: {
   children: ReactNode;
+  /** Pro `aria-labelledby`, když nadpis pojmenuje obsah stránky. */
+  id?: string;
   action?: ReactNode;
   subtitle?: ReactNode;
 }) {
@@ -20,7 +23,7 @@ export function PageTitle({
       <Box
         sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 2.5, rowGap: 1 }}
       >
-        <Typography variant="h1" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+        <Typography variant="h1" id={id} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
           {children}
         </Typography>
         {action}

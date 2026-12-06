@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import {
   Alert,
   Box,
@@ -27,7 +27,14 @@ export interface DeletedState {
 
 export function PrototypeListPage() {
   const prototypes = usePrototypes();
-  const deleted = (useLocation().state as DeletedState | null)?.deleted;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [deleted] = useState((location.state as DeletedState | null)?.deleted);
+
+  // Hláška patří jen k návratu ze smazání, po Zpět nebo obnovení stránky už ne.
+  useEffect(() => {
+    if (location.state) void navigate('.', { replace: true, state: null });
+  }, [location.state, navigate]);
 
   return (
     <>

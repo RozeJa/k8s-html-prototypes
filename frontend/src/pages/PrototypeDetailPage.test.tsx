@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { DeployResult, HistoryEntry, PrototypeDetail } from '../api/types';
@@ -10,6 +10,7 @@ import { MONO, configWith, preventExternalNavigation } from '../test/uploadForm'
 
 const PATH = `/prototypy/${demoKlient.id}`;
 const ERROR = 'rgb(180, 35, 24)';
+const OK = 'rgb(47, 107, 58)';
 
 const main = () => screen.getByRole('main');
 const findVersions = () => within(main()).findByRole('table', { name: 'Verze' });
@@ -575,5 +576,245 @@ describe('simulace chyby (demoFaults)', () => {
 
     await waitFor(() => expect(seen.calls).toBe(1));
     expect(seen.body?.simulate).toBeUndefined();
+  });
+});
+
+describe('fokus a ohlášení výsledku akce (review F04)', () => {
+  /** Fokus je na stránce v oblasti, která obsahuje `target`, ne na `body`. */
+  /** Živá oblast, kterou čtečka ohlásí při změně. */
+  const announced = (progress: HTMLElement) => progress.querySelector('[aria-live="polite"]');
+  const expectFocusAround = (target: HTMLElement) => {
+    expect(main()).toContainElement(document.activeElement as HTMLElement);
+    expect(document.activeElement).toContainElement(target);
+  };
+
+  it('po „Nastavit jako aktuální“ přejde fokus na průběh a výsledek se ohlásí', async () => {
+    rollback(deployResults.rollbackOk);
+    const { user } = renderApp(PATH);
+    await findVersions();
+
+    await user.click(setCurrentButton(1)!);
+
+    const progress = await findProgress();
+    await waitFor(() => expectFocusAround(progress));
+    await waitFor(() => expect(announced(progress)).toHaveTextContent('Aktuální je verze 1'));
+    expectFocusAround(progress);
+  });
+
+  it('po potvrzení smazání přejde fokus na průběh a neúspěch se ohlásí s chybou', async () => {
+    remove(deployResults.deleteFailed);
+    const { user } = renderApp(PATH);
+    const dialog = await openDeleteDialog(user);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Smazat prototyp' }));
+
+    const progress = await findProgress();
+    await waitFor(() => expectFocusAround(progress));
+    await waitFor(() => expect(announced(progress)).toHaveTextContent('Smazání se nezdařilo'));
+    expect(announced(progress)).toHaveTextContent(deployResults.deleteFailed.error!);
+    expectFocusAround(progress);
+  });
+
+  it('chyba požadavku: fokus je u hlášky', async () => {
+    server.use(http.post('/api/prototypes/:id/current-version', () => HttpResponse.json({ message: 'Verze 1 už je aktuální.' }, { status: 409 })));
+    const { user } = renderApp(PATH);
+    await findVersions();
+
+    await user.click(setCurrentButton(1)!);
+
+    const alert = await within(main()).findByRole('alert');
+    await waitFor(() => expectFocusAround(alert));
+  });
+});
+
+describe('po chybě požadavku se detail znovu načte (review F04)', () => {
+  it('409 u návratu: verzi mezitím nastavil někdo jiný, detail ukáže nový stav', async () => {
+    const state = backend();
+    server.use(
+      http.post('/api/prototypes/:id/current-version', () => {
+        state.detail = rolledBack;
+        return HttpResponse.json({ message: 'Verze 1 už je aktuální.' }, { status: 409 });
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await findVersions();
+
+    await user.click(setCurrentButton(1)!);
+
+    expect(await within(main()).findByRole('alert')).toHaveTextContent('Verze 1 už je aktuální.');
+    await waitFor(() => expect(within(versionRow(1)).getByText(/^aktuální$/i)).toBeInTheDocument());
+    expect(bodyRows(historyTable())).toHaveLength(5);
+  });
+
+  it('500 u smazání: historie ukáže záznam, který backend mezitím zapsal', async () => {
+    const state = backend();
+    server.use(
+      http.delete('/api/prototypes/:id', () => {
+        state.detail = deleteFailed;
+        return HttpResponse.json({ message: 'Databáze neodpovídá.' }, { status: 500 });
+      }),
+    );
+    const { user } = renderApp(PATH);
+    const dialog = await openDeleteDialog(user);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Smazat prototyp' }));
+
+    expect(await within(main()).findByRole('alert')).toHaveTextContent('Databáze neodpovídá.');
+    await waitFor(() => expect(bodyRows(historyTable())).toHaveLength(5));
+  });
+});
+
+describe('hláška o smazání jen jednou (review F04)', () => {
+  /** Ze seznamu na detail demo-klient a smazat. Detail po smazání vrací 404. */
+  async function deleteFromList(listHold?: Promise<void>) {
+    let deleted = false;
+    server.use(
+      http.get('/api/prototypes', async () => {
+        if (!deleted) return HttpResponse.json(prototypes);
+        if (listHold) await listHold;
+        return HttpResponse.json(prototypes.filter((p) => p.id !== demoKlient.id));
+      }),
+      // Jinak výchozí handler.
+      http.get('/api/prototypes/:id', ({ params }) =>
+        deleted && params.id === demoKlient.id
+          ? HttpResponse.json({ message: 'Prototyp neexistuje.' }, { status: 404 })
+          : undefined,
+      ),
+      http.delete('/api/prototypes/:id', () => {
+        deleted = true;
+        return HttpResponse.json(deployResults.deleteOk);
+      }),
+    );
+    const view = renderApp('/');
+    await view.user.click(await within(main()).findByRole('row', { name: /^demo-klient/ }));
+    const dialog = await openDeleteDialog(view.user);
+    await view.user.click(within(dialog).getByRole('button', { name: 'Smazat prototyp' }));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe('/'));
+    expect(await within(main()).findByRole('status')).toHaveTextContent('Prototyp demo-klient byl smazán.');
+    return view;
+  }
+
+  it('hláška zůstane vidět, ale po odchodu a návratu Zpět se znovu neukáže', async () => {
+    const { router } = await deleteFromList();
+
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+    expect(within(main()).getByRole('status')).toHaveTextContent('Prototyp demo-klient byl smazán.');
+
+    await act(() => router.navigate('/historie'));
+    await act(() => router.navigate(-1));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    await within(main()).findByRole('row', { name: /^demo-b/ });
+    expect(within(main()).queryByText(/byl smazán/)).not.toBeInTheDocument();
+  });
+
+  it('smazaný prototyp zmizí ze seznamu hned, ne až po jeho obnovení', async () => {
+    const listHold = deferred();
+    await deleteFromList(listHold.promise);
+
+    expect(within(main()).queryByRole('row', { name: /^demo-klient/ })).not.toBeInTheDocument();
+    expect(within(main()).getByRole('row', { name: /^demo-b/ })).toBeInTheDocument();
+    listHold.resolve();
+  });
+
+  it('detail smazaného prototypu se nevezme z mezipaměti', async () => {
+    const { router } = await deleteFromList();
+
+    await act(() => router.navigate(PATH));
+
+    expect(await within(main()).findByRole('alert')).toHaveTextContent('Prototyp neexistuje.');
+    expect(within(main()).queryByRole('table')).not.toBeInTheDocument();
+    expect(within(main()).queryByText(/nepodařilo obnovit/)).not.toBeInTheDocument();
+  });
+});
+
+describe('pojistky z review F04', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('druhá akce měří čas znovu od nuly', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const responses = [deferred(), deferred()];
+    let calls = 0;
+    server.use(
+      http.post('/api/prototypes/:id/current-version', async () => {
+        await responses[calls++].promise;
+        return HttpResponse.json(deployResults.rollbackUnavailable);
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await findVersions();
+
+    await user.click(setCurrentButton(1)!);
+    const first = await findProgress();
+    act(() => vi.advanceTimersByTime(65_000));
+    expect(within(first).getByText('1:05')).toBeInTheDocument();
+    responses[0].resolve();
+    await within(main()).findByRole('heading', { name: 'Návrat na verzi 1 se nezdařil' });
+    await waitFor(() => expect(setCurrentButton(3)).toBeEnabled());
+
+    await user.click(setCurrentButton(3)!);
+
+    const second = await findProgress();
+    expect(await within(second).findByText('Probíhá nasazení')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(within(second).getByText('0:01')).toBeInTheDocument();
+    responses[1].resolve();
+  });
+
+  it('dialog smazání má po otevření fokus na „Zrušit“', async () => {
+    const { user } = renderApp(PATH);
+
+    const dialog = await openDeleteDialog(user);
+
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Zrušit' })).toHaveFocus());
+  });
+
+  it('během návratu nejde změnit simulaci', async () => {
+    configWith({ demoFaults: true });
+    const response = deferred();
+    rollback(deployResults.rollbackOk, { hold: response.promise });
+    const { user } = renderApp(PATH);
+    const group = await within(main()).findByRole('radiogroup', { name: 'Simulace chyby' });
+    await findVersions();
+
+    await user.click(setCurrentButton(1)!);
+
+    await findProgress();
+    for (const radio of within(group).getAllByRole('radio')) expect(radio).toBeDisabled();
+    response.resolve();
+    await within(main()).findByRole('heading', { name: 'Aktuální je verze 1' });
+    await waitFor(() => expect(within(group).getByRole('radio', { name: 'Nedostupnost' })).toBeEnabled());
+  });
+
+  it('výsledek v historii má barvu úspěchu a chyby', async () => {
+    renderApp('/prototypy/p-demo-b');
+    await findVersions();
+
+    const outcomes = bodyRows(historyTable()).map((row) => cells(row)[4]);
+    const ok = outcomes.find((c) => /^úspěch$/i.test(c.textContent ?? ''))!;
+    const failed = outcomes.find((c) => /^neúspěch$/i.test(c.textContent ?? ''))!;
+    expect(getComputedStyle(ok).color).toBe(OK);
+    expect(getComputedStyle(failed).color).toBe(ERROR);
+  });
+
+  it.each([
+    ['návrat', 'Návrat na verzi 1 se nezdařil.'],
+    ['smazání', 'Smazání se nezdařilo.'],
+  ])('chyba požadavku u akce %s začne větou „%s“', async (kind, sentence) => {
+    const fail = () => HttpResponse.json({ message: 'Databáze neodpovídá.' }, { status: 500 });
+    server.use(http.post('/api/prototypes/:id/current-version', fail), http.delete('/api/prototypes/:id', fail));
+    const { user } = renderApp(PATH);
+    await findVersions();
+
+    if (kind === 'návrat') {
+      await user.click(setCurrentButton(1)!);
+    } else {
+      const dialog = await openDeleteDialog(user);
+      await user.click(within(dialog).getByRole('button', { name: 'Smazat prototyp' }));
+    }
+
+    const alert = await within(main()).findByRole('alert');
+    expect(alert.textContent?.startsWith(sentence)).toBe(true);
+    expect(alert).toHaveTextContent('Databáze neodpovídá.');
   });
 });

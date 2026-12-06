@@ -41,7 +41,15 @@ export function DeployProgress({ result, upload }: DeployProgressProps) {
             {formatDuration(elapsed)}
           </Box>
         </Box>
-        {result ? <Result result={result} tone={tone!} /> : <Pending upload={upload} />}
+        {/* Živá oblast drží jen větu a chybu, celý log kroků by čtečka četla zbytečně.
+            Bez role="status", ta na stránce patří stavu načítání a potvrzení smazání. */}
+        <Box aria-live="polite" aria-atomic="true">
+          <Typography variant="h2" sx={{ color: tone }}>
+            {result ? sentence(result) : 'Probíhá nasazení'}
+          </Typography>
+          {result?.error && <Typography sx={{ mt: 0.5 }}>{result.error}</Typography>}
+        </Box>
+        {result ? <Result result={result} /> : upload && <UploadState upload={upload} />}
       </Box>
     </Box>
   );
@@ -77,18 +85,13 @@ function ProgressLine({ upload }: { upload?: UploadProgress }) {
   );
 }
 
-function Pending({ upload }: { upload?: UploadProgress }) {
+function UploadState({ upload }: { upload: UploadProgress }) {
   return (
-    <>
-      <Typography variant="h2">Probíhá nasazení</Typography>
-      {upload && (
-        <Typography sx={{ mt: 0.5, fontSize: 12, color: colors.inkMuted, fontFamily: fonts.mono }}>
-          {uploading(upload)
-            ? `odesláno ${formatSize(upload.loaded)} z ${formatSize(upload.total)}`
-            : `odesláno ${formatSize(upload.total)}, čeká se na výsledek`}
-        </Typography>
-      )}
-    </>
+    <Typography sx={{ mt: 0.5, fontSize: 12, color: colors.inkMuted, fontFamily: fonts.mono }}>
+      {uploading(upload)
+        ? `odesláno ${formatSize(upload.loaded)} z ${formatSize(upload.total)}`
+        : `odesláno ${formatSize(upload.total)}, čeká se na výsledek`}
+    </Typography>
   );
 }
 
@@ -118,13 +121,9 @@ function sentence({ outcome, action, versionNumber }: DeployResult): string {
 /** `https://demo.proto.localhost/` -> `demo.proto.localhost` */
 const displayUrl = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
-function Result({ result, tone }: { result: DeployResult; tone: string }) {
+function Result({ result }: { result: DeployResult }) {
   return (
     <>
-      <Typography variant="h2" sx={{ color: tone }}>
-        {sentence(result)}
-      </Typography>
-      {result.error && <Typography sx={{ mt: 0.5 }}>{result.error}</Typography>}
       {result.url && (
         <Box sx={{ mt: 1 }}>
           <ExternalLink href={result.url}>{displayUrl(result.url)}</ExternalLink>

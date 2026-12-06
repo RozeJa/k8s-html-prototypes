@@ -1,6 +1,6 @@
 // Výchozí MSW handlery podle docs/api.md. Testy přepisují jednotlivé odpovědi přes server.use().
 import { http, HttpResponse } from 'msw';
-import type { HistoryResponse } from '../api/types';
+import type { HistoryEntry, HistoryResponse } from '../api/types';
 import {
   config,
   deployResults,
@@ -16,6 +16,33 @@ function forbiddenWithoutPortalHeader(request: Request) {
   return request.headers.get('X-Portal-Request') === '1'
     ? null
     : HttpResponse.json({ message: 'Chybí hlavička X-Portal-Request.' }, { status: 403 });
+}
+
+/** Odpověď `GET /api/history` nad `entries`: filtr podle subdomény a intervalu `[from, to)`. */
+export function historyResponse(entries: HistoryEntry[], request: Request): HistoryResponse {
+  const query = new URL(request.url).searchParams;
+  const subdomain = query.get('subdomain');
+  const from = query.get('from');
+  const to = query.get('to');
+  // Porovnání přes Date, protože FE posílá hranice s místním posunem i v UTC.
+  const matching = entries.filter(
+    (e) =>
+      (!subdomain || e.subdomain === subdomain) &&
+      (!from || new Date(e.time) >= new Date(from)) &&
+      (!to || new Date(e.time) < new Date(to)),
+  );
+  return {
+    entries: matching,
+    summary: {
+      total: matching.length,
+      failed: matching.filter((e) => e.outcome === 'NEUSPECH').length,
+    },
+  };
+}
+
+/** Odpověď `GET /api/history/subdomains`: každá subdoména jednou, včetně smazaných, podle abecedy. */
+export function subdomainsOf(entries: HistoryEntry[]): string[] {
+  return [...new Set(entries.map((e) => e.subdomain))].sort();
 }
 
 const notFound = () => HttpResponse.json({ message: 'Prototyp neexistuje.' }, { status: 404 });
@@ -54,28 +81,6 @@ export const handlers = [
       forbiddenWithoutPortalHeader(request) ?? HttpResponse.json(deployResults.deleteOk),
   ),
 
-  http.get('/api/history', ({ request }) => {
-    const query = new URL(request.url).searchParams;
-    const subdomain = query.get('subdomain');
-    const from = query.get('from');
-    const to = query.get('to');
-    // Porovnání přes Date, protože FE posílá hranice s místním posunem i v UTC.
-    const entries = history.filter(
-      (e) =>
-        (!subdomain || e.subdomain === subdomain) &&
-        (!from || new Date(e.time) >= new Date(from)) &&
-        (!to || new Date(e.time) < new Date(to)),
-    );
-    const body: HistoryResponse = {
-      entries,
-      summary: {
-        total: entries.length,
-        failed: entries.filter((e) => e.outcome === 'NEUSPECH').length,
-      },
-    };
-    return HttpResponse.json(body);
-  }),
-  http.get('/api/history/subdomains', () =>
-    HttpResponse.json([...new Set(history.map((e) => e.subdomain))].sort()),
-  ),
+  http.get('/api/history', ({ request }) => HttpResponse.json(historyResponse(history, request))),
+  http.get('/api/history/subdomains', () => HttpResponse.json(subdomainsOf(history))),
 ];

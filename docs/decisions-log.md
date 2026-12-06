@@ -1221,3 +1221,202 @@ stačí `text`).
   mezi FE a BE kvůli čtyřem řetězcům nestojí za to.
 **Proč:** ticket a SVC-07, SVC-09 určují údaje, ne formulaci, formát ani zacházení s chybami.
 **Stav:** čeká na potvrzení
+
+## 2026-12-06 B06 Notifikace: opravy po review
+**Kdo:** be-dev (doladění B06 po review)
+**Rozhodnutí:**
+- `NOTIFICATION_TIMEOUT_MS` u e-mailu je jeden deadline na celé odeslání: `signal:
+  AbortSignal.timeout(...)` v `sendMail` (nodemailer 10 ho u SMTP transportu podporuje a při
+  přerušení spojení sám zavře). Review navrhovalo `Promise.race` a `transport.close()`, jenže
+  `close()` nepoolovaného SMTP transportu rozjeté spojení nezavírá (jen vyšle událost), takže by
+  socket zůstal viset. `connectionTimeout`, `greetingTimeout`, `socketTimeout` a `dnsTimeout` jsou
+  pryč, deadline je pokrývá. Doplňuje záznam „B06 Notifikace: implementace“.
+- `requireTLS: !secure && !!user`: s přihlášením se bez TLS nic neodešle, ani když server (nebo
+  útočník) STARTTLS v EHLO nenabídne. Bez `SMTP_USER` (Mailpit) zůstává prostý SMTP.
+- `to` musí být jedna holá adresa (`^[^\s@,;<>"]+@[^\s@,;<>"]+$`): čárka a středník by z ní
+  udělaly seznam, CR/LF hlavičku. Jinak `FAILED` s hláškou „E-mail o chybě nešel odeslat, e-mail
+  autora změny není jedna platná adresa.“ a `warn` s řádkem `[EMAIL]`. Tvar `Jméno <adresa>` se
+  odmítá taky, OIDC claim `email` je holá adresa.
+- `NOTIFICATION_TIMEOUT_MS=0` je chyba konfigurace při startu (`AbortSignal.timeout(0)` by každou
+  notifikaci okamžitě zrušil).
+- `describeError` rozpozná chybu přes `util.types.isNativeError` (chyby z undici jsou pod Jestem
+  z jiného realmu a `instanceof Error` na nich selhal, důvod v logu chyběl) a vypíše i
+  `AggregateError.errors`.
+- `oneLine` nahrazuje i `\r`, U+2028 a U+2029.
+- Opravuji zmínku v záznamu „B06 Notifikace: implementace“: dev závislost `@types/nodemailer`
+  odebrána, nodemailer 10 má vlastní typy.
+- Testy: stub SMTP umí TLS (implicitní i STARTTLS), zpožděné odpovědi, mlčení a nekonečné řádky
+  `250-` po DATA a 535 s heslem v odpovědi. Certifikát pro `localhost` generuje harness při běhu
+  přes `openssl` (žádný klíč v repu, testy tedy potřebují `openssl` v PATH) a přidá ho do výchozích
+  CA procesu přes `tls.setDefaultCACertificates`, notifier ho ověřuje jako skutečný server. Test
+  přihlášení dřív běžel otevřeně, teď běží přes TLS (implicitní i STARTTLS) a ověřuje, že login
+  přišel až po zašifrování. Žádný dřívější test nerozporoval zadání, měnil jsem jen vlastní
+  testy B06 (stub místo `startSmtpStub('silent')` bere objekt voleb).
+**Proč:** review B06 (doporučení převzatá jako opravy); zadání SVC-07 ani ticket
+neurčují mechanismus timeoutu, TLS ani validaci příjemce.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B03 Oprava po review kolo 2: dlouhá jména, velikost adresáře, znaky mimo XML 1.0
+**Kdo:** hlavní agent (body 1-4 podle review), be-dev (provedení a podrobnosti níže)
+**Rozhodnutí hlavního agenta:**
+1. Jméno, jehož klíč je delší než 1000 B, se hlásí jako K6 hned při čtení, do `files`,
+   `duplicates` ani dalších pravidel nejde a celé jméno se nikde nedrží. V `file` i `message` se
+   hlásí zkrácená cesta. Před čtením položek se odmítne centrální adresář větší, než odpovídá
+   počtu položek (V8 hashuje řetězce nad 16 383 znaků jen z délky, `Set` podle klíče byl pro
+   tisíce takových jmen kvadratický: 68 MB ZIP blokoval event loop 30 s).
+2. K6 odmítá vše mimo XML 1.0 Char (U+FFFE, U+FFFF, osamocené surogáty), jinak `DeleteObjects`
+   v Garage vrátí MalformedXML a prototyp nejde nikdy smazat. Stejnou množinu musí odmítat úložiště
+   B04 (dřív `CONTROL_CHARS` v `storage.service.ts`), proto K6 používá `hasForbiddenKeyChar`
+   z `backend/src/storage/key-chars.ts` (vytváří oprava B04).
+3. Test čtení komprimovaných i nekomprimovaných položek dostal stored položku.
+4. Negativní testy: `.github/`, `anim.keyframes.css`, `x.pem.txt`, hranice 1000 B s `./` a `//`,
+   únik popisovačů souborů.
+**Podrobnosti (be-dev):**
+- Mez 1000 B se dál měří na klíči (bez prázdných a `.` segmentů), `./` a `//` se nezapočítají.
+  `ArchiveEntry` má nové pole `keyTooLong`; taková položka má prázdné `key` a `segments`, nese jen
+  zkrácenou `path`, `size`, `decodable` a příznaky. Do součtu K2 se její velikost počítá, šifrovaná
+  dlouhá položka je dál K1. K6 pro ni hlásí jen délku (dřív měla `..` přednost před délkou).
+- Zkrácení: cesta, která má v UTF-8 víc než 1000 B, se ve všech chybách (K4, K5, K6) i v
+  `ArchiveEntry.path` hlásí jako prvních 200 znaků a `…` (U+2026). Kratší cesty se hlásí celé.
+  Konec se nikdy nedělí uprostřed páru surogátů. Zkrácený řetězec se kopíruje přes `Buffer`, prostý
+  `slice` by v V8 držel celé jméno v paměti.
+- Velikost adresáře: `ZipArchive.directorySize` = velikost souboru - 22 B koncového záznamu -
+  komentář archivu - offset adresáře z koncového záznamu (yauzl ho drží jen jako `readEntryCursor`).
+  Rozpočet `počet položek × (46 + 1000 + 2048) + 76` B: hlavička, jméno 1000 B, 2048 B na extra
+  pole a komentář položky (pole Info-ZIP Unicode Path opakuje jméno, NTFS, časy, ZIP64), 76 B na
+  ZIP64 koncový záznam a lokátor. Rozpočet je průměr přes položky, ne mez jedné položky. Archiv nad
+  rozpočtem dostane jen K2 „Seznam souborů v archivu je příliš velký. Jména souborů smí mít nejvýš
+  1000 bajtů.“ a další pravidla se nevyhodnotí. Pořadí: K1 otevření, počet položek, velikost
+  adresáře, K1 čtení, ostatní pravidla.
+- K2, ne K1: archiv je podle specifikace ZIP platný (jména do 64 kB jsou dovolená), portál ho
+  odmítá kvůli omezení zdrojů jako u `MAX_ARCHIVE_ENTRIES`, které je také K2. Hláška K1 „není
+  platný archiv ZIP“ by uživatele s takovým archivem mátla. Rozpočet je pevný (odvozený z pevné
+  meze 1000 B), ne konfigurace. Poškozený offset adresáře u velkého souboru tak může dát K2 místo
+  K1; u malého souboru je to dál K1 (test „K1: poškozený centrální adresář“).
+- Znaky: K6 hlásí C0 a DEL jako dosud („obsahuje řídicí znak“), ostatní znaky z
+  `hasForbiddenKeyChar` (U+FFFE, U+FFFF, surogáty) hláškou „Cesta `<cesta>` obsahuje nepovolený
+  znak.“. Kontroluje se klíč, ten obsahuje všechny znaky jména kromě oddělovačů. Osamocený surogát
+  z archivu reálně nepřijde: UTF-8 `ED A0 80` yauzl dekóduje jako U+FFFD, které XML unese (test).
+- Upravené testy z kola 1 (pokyn hlavního agenta, bod 1): „K6: cesta s 1000 B UTF-8 projde, 1001 B
+  ne“, „K6: délka se měří v bajtech UTF-8“ a „K6: dlouhá cesta složená z mnoha složek“ čekají
+  zkrácenou cestu (`tooLong` volá `tooLongError`). Test čtení stored i deflate položek ověřuje navíc
+  `deflated` u každé položky.
+- Harness: `ZipContent` `{ data, mode?, level?: 0 }` (stored položka), `patchEntry` `rename` přijme
+  i `Buffer` (surové bajty), nový `withComment`.
+- Měření (sestavený `dist`, skripty reviewera, Node 24): všechny archivy z `big/` (68 MB se 4000 jmény
+  po 17 000 znacích, 321 MB, 459 MB, 984 MB) dostanou K2 za 2-6 ms, RSS do 93 MB. Nejhorší případy
+  v rozpočtu (20 000 položek, adresář kolem 60 MB): 3500 jmen po 17 000 znacích 2,2 s, 19 999 jmen
+  po 3000 B 2,3 s, 900 jmen po 65 000 B 2,0 s, 19 999 jmen s `./` vycpávkou 2,8 s; nejdelší blokování
+  event loopu 4 ms, špičkové RSS do 156 MB, žádný únik popisovače. Čas je asynchronní čtení 20 000
+  položek (běžný archiv s 20 000 krátkými jmény trvá 1,4 s), ne práce se jmény.
+- Známé chování, nemění se: archiv, jehož koncový záznam uvádí méně položek, než adresář obsahuje,
+  se čte jen do uvedeného počtu. Když B07 rozbaluje přes stejné `readEntries`, zbylé položky
+  nevidí kontrola ani rozbalení, takže se nic neuloží bez kontroly. B07 nesmí číst adresář jinak.
+**Proč:** review kolo 2 (VRACENO), bez úpravy šlo jedním nahráním zablokovat nebo shodit portál
+a nahrát prototyp, který nejde smazat.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 F05 Implementace historie nasazení a doplňků z review F04
+**Kdo:** fe-dev (implementace F05)
+**Rozhodnutí:**
+- Testy F05 prošly beze změny. Testy F04 jsem neměnil, jen doplnil nové (viz níže).
+- Filtr je řádek čtyř polí s popiskem nad polem (Měsíc 180 px, Od a Do 160 px, Subdoména 260 px).
+  Rychlá volba nabízí aktuální a 23 předchozích měsíců („Listopad 2026“, velké počáteční písmeno
+  jako u popisku volby), starší období jde přes Od a Do. Volba „Vlastní období“ je `disabled`:
+  Měsíc se odvozuje z Od a Do (období přesně na celý měsíc ukáže ten měsíc), takže stav je jen
+  období a subdoména a volba vlastního období by nic neudělala.
+- Prázdné Od nebo Do znamená období bez té hranice (parametr se nepošle, kontrakt to dovoluje).
+  Testy to neurčují; chyba by stejně jen omezila, co se dá vyhledat.
+- Obrácené období: obě pole `aria-invalid`, popis z jedné věty pod řádkem filtru („Začátek
+  období je po jeho konci.“, `aria-describedby` u obou), dotaz se neodešle a souhrn ani tabulka
+  se neukážou. Kalendář prohlížeče obrácené období nedovolí (`min`/`max`).
+- `from` a `to` jdou jako `toISOString()` (UTC, bez `+`) a dotaz se skládá přes `URLSearchParams`.
+  Hranice dne počítá `setFullYear` s posunem o kalendářní den (přechod času), ne `+24 h`.
+- Při změně filtru zůstane předchozí výsledek (`keepPreviousData`) ztlumený na 50 % s `aria-busy`,
+  tabulka neproblikne. „Načítání…“ jen při prvním načtení. Klíč `['history', dotaz]`, subdomény
+  `['history-subdomains']`.
+- Souhrn nad tabulkou, 14 px, váha 500; část s neúspěšnými v `error`, při nule v `inkMuted`.
+  Čísla nejsou v mono: nejsou údajem ze seznamu v designu a souhrn se čte jako věta.
+- Tabulka je `HistoryTable` s `showSubdomain`, nadpis stránky ji pojmenuje (`PageTitle` dostal
+  `id`). Subdoména prostý text v mono se zalomením kdekoli (63 znaků při 1024 px se vejde, snímek).
+- Prázdné období: „Ve zvoleném období nejsou žádné záznamy.“ a nulový souhrn nad ní.
+- Doplňky z review F04:
+  - Fokus: obal průběhu a hlášky v detailu má `tabIndex=-1` a dostane fokus při každém spuštění
+    akce (stisknuté tlačítko se zakáže nebo zmizí). Obrys fokusu `focusRing` z tématu (nově
+    exportovaný). V `DeployProgress` je věta výsledku a chyba v `aria-live="polite"`
+    `aria-atomic`, ne `role="status"`: role `status` na stránce už nese načítání a potvrzení
+    smazání, a test „USPECH přejde na seznam“ by našel větu „Prototyp smazán“ z detailu, který
+    se po změně cesty ještě nestihl odpojit. Log kroků v živé oblasti není, čtečka by ho četla
+    celý. Ohlášení výsledku se týká i nahrání (F03).
+  - Hláška o smazání: seznam si ji při připojení uloží do stavu a stav historie hned smaže
+    (`navigate('.', { replace: true, state: null })`).
+  - Po chybě akce (`onError`) se `['prototypes']` zneplatní a mutace na nová data počká jako
+    u úspěchu.
+  - Nové testy v `PrototypeDetailPage.test.tsx`: fokus a živá oblast po návratu, smazání a chybě,
+    nové načtení po 409 a 500, hláška jen jednou (Zpět), okamžité odebrání ze seznamu, detail
+    smazaného ne z mezipaměti, čas druhé akce od nuly, fokus na „Zrušit“, neaktivní simulace,
+    barva výsledku v historii, úvodní věta chyby. Každý jsem ověřil ručně vloženou mutací
+    (odebrání `key`, `autoFocus`, `disabled`, filtru cache, `removeQueries`, `onError`, efektu
+    fokusu, smazání stavu, `useState` hlášky, `aria-live`, záměna barvy a věty); všechny padly.
+**Proč:** ticket a design určují obsah filtru a souhrnu, ne ovládání, chování prázdných polí,
+přechod mezi výsledky ani způsob ohlášení výsledku.
+**Alternativy:** prázdné pole jako chyba (zbytečně brání „vše do 10. 11.“); `role="status"` na celé
+oblasti výsledku (čtečka by četla log kroků); fokus až po výsledku (během požadavku by fokus byl
+na `body`).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B04 Oprava po review kolo 1: uvolnění S3, timeouty, klíče
+**Kdo:** be-dev (oprava B04 po review), rozhodnutí 1 až 7 určil hlavní agent podle review
+**Rozhodnutí:**
+1. Obsluha (`PrototypeSite.send`) tělo z S3 vždy buď předá `pipeline` do odpovědi, nebo zničí:
+   návštěvník odešel během dotazu (`res.destroyed`), `HEAD`, výjimka z `writeHead`. Dřív
+   `pipeline` do zavřené odpovědi vyhodil `ERR_STREAM_UNABLE_TO_PIPE`, tělo zůstalo otevřené a
+   držel se jeho socket, po 50 přerušených požadavcích visela obsluha i zápis. Odchod návštěvníka se
+   neloguje (ani během přenosu, `pipeline` jen zavře oba proudy). Test: `READ_MAX_SOCKETS + 20`
+   přerušených požadavků, pak `GET` do 5 s `200` a v logu žádný `error`. Aby klient odešel
+   deterministicky v době, kdy čtení drží socket, test obaluje skutečné `storage.read` čekáním na
+   zavření všech spojení (nic nemockuje, jen zdržuje).
+2. Dva klienti S3. `s3` pro zápis a mazání: `connectionTimeout` = `S3_CONNECTION_TIMEOUT_MS`
+   (výchozí 5000) a `socketTimeout` (nečinnost socketu) = `S3_REQUEST_TIMEOUT_MS` (výchozí 30000),
+   výchozích 50 soketů. `reader` jen pro `read` (obsluha): stejný `connectionTimeout`,
+   `requestTimeout` = `S3_REQUEST_TIMEOUT_MS` s `throwOnRequestTimeout` (limit do příchodu
+   odpovědi, včetně čekání na volný socket) a `maxSockets` = `READ_MAX_SOCKETS` = 200. Proč odlišně:
+   `@smithy/node-http-handler` 4.x má `requestTimeout` jako celkový limit do odpovědi (bez
+   `throwOnRequestTimeout` jen varuje) a `socketTimeout` jako limit nečinnosti. Celkový limit by u
+   zápisu useknul velký soubor, nečinnost u čtení by useknula stahování, které prohlížeč pozastavil
+   (video). Proč oddělený čtecí klient: pomalí návštěvníci drží socket po celou dobu stahování,
+   ve sdíleném fondu by zablokovali nasazení i smazání. Test: 200 otevřených čtení, zápis a mazání
+   projdou do 5 s. Hodnoty jsou v `AppConfig.s3` a `.env.example`, 0 = bez limitu (chování SDK).
+   `connectionTimeout` se testuje jen načtením konfigurace, nepřijaté spojení (zahozený SYN) lokálně
+   přenositelně nenasimuluji. Ručně ověřeno: S3, které neodpovídá, dá obsluze `500` po 3 pokusech
+   SDK (limit 1,5 s, odpověď za 4,6 s). Proudový zápis SDK po chybě neopakuje.
+3. `put` po skončení (úspěch i chyba) proud souboru zničí a posluchač `error` nechá (`on`, ne
+   `once`, a bez `off`). S3 může odpovědět dřív, než zdroj skončí (víc bajtů než `size`), pozdní
+   chyba proudu by bez posluchače shodila proces.
+4. `writtenKeys` obsahuje i klíč, jehož zápis selhal: S3 ho mohlo uložit před chybou a úklid
+   SVC-06 ho musí smazat. Klíč se přidá těsně před `put`, neplatná cesta do seznamu nepřijde.
+   **Změněný test:** `storage-service.int-spec.ts` „selhání proudu souboru“ dřív čekal
+   `writtenKeys` bez rozepsaného souboru, teď s ním (a navíc `cause` = původní chyba proudu).
+   Zadání SVC-06 říká jen „smaže soubory nahrané v rámci operace“; rozepsaný soubor do operace patří.
+   Smazání neexistujícího klíče nevadí (test „neexistující klíč nevadí“).
+5. Zakázané znaky klíče jsou v `src/storage/key-chars.ts` (`hasForbiddenKeyChar`): U+0000-U+001F,
+   U+007F a vše mimo XML 1.0 Char (osamocené surrogáty, U+FFFE, U+FFFF). Ověřeno proti Garage:
+   `PutObject` takový klíč uloží, `DeleteObjects` s ním selže celé (`MalformedXML`), `DeleteObject`
+   po jednom ho smaže. Používá ho `isSafePath` (zápis, čtení, `deleteKeys`) i `deletePrefix` (maže
+   takové klíče po jednom). Pro K6 v B03 je export připravený, zapojení je na B03.
+6. Doplněné testy proti přeživším mutacím: zakázané znaky v cestě `writeFiles` (včetně emoji, které
+   projít musí), `Errors` z `DeleteObjects`, mazání klíčů se zakázanými znaky po jednom, zavření
+   proudu při neplatné cestě a při selhání S3, `cause` je původní chyba proudu, už zavřený proud
+   odmítne hned. Garage vrátit `Errors` ani mlčet neumí, proto pro to (a pro timeouty) slouží stub
+   HTTP server `test/harness/s3-stub.ts`, ostatní testy dál běží proti Garage.
+7. Poznámky bez změny kódu: obsluha posílá u textových typů `charset=utf-8` z `mime-types` a ten
+   má přednost před `<meta charset>`, HTML ve windows-1250 se tedy zobrazí rozbitě; ponecháváme,
+   prototypy jsou téměř vždy UTF-8. `FaultService` drží registrace v paměti procesu, simulace
+   (`serving` 500 z kontroly dostupnosti) funguje jen s jedinou replikou, D01 proto musí mít
+   `replicas: 1`.
+**Proč:** blokující nález review (vyčerpání soketů přerušenými požadavky) a navazující nálezy,
+rozhodnutí hlavního agenta.
+**Alternativy:** jeden klient s vyšším `maxSockets` (pomalí návštěvníci by stejně mohli vyčerpat
+fond pro zápis); `requestTimeout` i pro zápis (useknul by velké soubory); vlastní
+`NodeHttpHandler` (import tranzitivního balíčku, totéž umí objekt voleb `requestHandler`).
+**Stav:** čeká na potvrzení

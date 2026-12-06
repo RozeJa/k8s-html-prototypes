@@ -35,7 +35,8 @@ export const fitColumn = { width: '1%', whiteSpace: 'nowrap' } as const;
 
 const rule = `1px solid ${colors.rule}`;
 const hover = 'rgba(22, 21, 15, 0.04)';
-const focusRing = { outline: `2px solid ${colors.signal}`, outlineOffset: 2 };
+/** Obrys fokusu z klávesnice. */
+export const focusRing = { outline: `2px solid ${colors.signal}`, outlineOffset: 2 };
 
 export const theme = createTheme({
   palette: {

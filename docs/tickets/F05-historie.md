@@ -33,3 +33,9 @@ Opravit v souborech F04 spolu s F05:
 4. Testy pro přeživší mutace: `key={submittedAt}` (čas druhé akce od nuly), autofocus „Zrušit“,
    volba simulace návratu neaktivní během požadavku, barva výsledku v historii, úvodní věta
    „Návrat na verzi N se nezdařil.“, odfiltrování smazaného prototypu z cache seznamu, `removeQueries` detailu.
+
+## Review
+
+- Kolo 1: SCHVALENO. AK-18 ověřeno i proti skutečnému backendu B05. Doporučení (test `useState`
+  hlášky nehlídá, fokus po úspěšném smazání na `body`, problikávání chyby při psaní roku v Chromiu)
+  řeší doladění F05a.

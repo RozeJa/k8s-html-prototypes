@@ -50,3 +50,12 @@ a Slacku.
 
 `GET /api/history/subdomains` načítá celou tabulku historie (Prisma dělá `distinct` v paměti).
 Přepsat na `groupBy({ by: ['subdomain'] })`, chování beze změny.
+
+## Doplněno z oprav B03 a B04
+
+- Archiv rozbalovat jen přes `ZipArchive.readEntries` (koncový záznam s menším počtem položek se čte
+  jen do uvedeného počtu, jiné čtení adresáře by obešlo kontrolu). yauzl neověřuje CRC32.
+- `FileToWrite.size` předávat z položky archivu, musí sedět; chyba proudu = selhání uložení.
+- `emptyTestBucket` v `harness/s3.ts` maže dávkou: klíč se zakázaným znakem by rozbil další testy.
+- `history.controller.ts`: zpětná kontrola data přes `Date.UTC` čte roky 0-99 jako 1900-1999
+  (`from=0020-...` dá 400). Použít `setUTCFullYear` (review F05).
