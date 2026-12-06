@@ -27,3 +27,8 @@
 ## Testy (píšou se první)
 
 Komponentové s MSW (XHR přes MSW funguje).
+
+## Review
+
+- Kolo 1: SCHVALENO (38 mutací, 6 skutečných mezer v testech). Nález pro B07: `\r\n` v multipartu
+  (zapsáno do api.md a B07). Ostatní doporučení přesunuta do F04, která komponentu znovu používá.

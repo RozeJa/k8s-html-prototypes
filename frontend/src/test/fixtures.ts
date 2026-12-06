@@ -210,6 +210,25 @@ export const deployResults = {
       ok('Odeslat notifikaci do Slacku'),
     ],
   },
+  /** SVC-08 selhal: změna platí, jen chybí záznam v historii. */
+  newVersionHistoryFailed: {
+    outcome: 'USPECH',
+    action: 'NOVA_VERZE',
+    prototypeId: demoKlient.id,
+    subdomain: demoKlient.subdomain,
+    url: demoKlient.url,
+    versionNumber: 4,
+    currentVersionNumber: 4,
+    error: null,
+    warnings: ['Záznam v historii se nepodařilo zapsat.'],
+    steps: [
+      ok('Zkontrolovat archiv a subdoménu'),
+      ok('Uložit archiv jako novou verzi', 'Verze 4, 42 souborů'),
+      ok('Otestovat dostupnost na subdoméně', 'HTTP 200'),
+      failed('Zapsat změnu do historie nasazení', 'Databáze neodpověděla.'),
+      ok('Odeslat notifikaci do Slacku'),
+    ],
+  },
   newVersionWriteFailed: {
     outcome: 'NEUSPECH',
     action: 'NOVA_VERZE',
@@ -304,3 +323,8 @@ export const checkErrors = {
     { rule: 'K4', file: '.env', message: 'Přípona souboru není povolená.' },
   ],
 } satisfies CheckFailedResponse;
+
+/** Archiv `.zip` dané velikosti v bajtech, obsah na kontrolu FE nemá vliv. */
+export function zipFile(name = 'demo.zip', sizeBytes = 2048): File {
+  return new File(['x'.repeat(sizeBytes)], name, { type: 'application/zip' });
+}

@@ -28,3 +28,10 @@ Opravit i v seznamu (F02) a použít stejně v detailu: klik na řádek nesmí n
 text; při chybě opakovaného načtení se starými daty hlášku odsadit a přeformulovat (nebo data skrýt);
 tabulka s 63znakovou subdoménou a dlouhým loginem se musí vejít do 1024 px (zalomení nebo zkrácení
 s plným textem v title).
+
+## Doplněno z review F03
+
+V `DeployProgress` a `UploadForm`: testy pro určitou linku podle `upload` (aria-valuenow, „odesláno X
+z Y“, přechod na „čeká se na výsledek“) přímo přes prop; 422 s prázdným tělem nesmí shodit stránku
+(`?.errors`); po výsledku ukázat skutečnou délku (`setNow` při příchodu výsledku); testy pro
+vynulování času při novém pokusu, neaktivní pole během požadavku, `trim()` popisu a obnovení dotazů.

@@ -1,0 +1,155 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
+import { AppProviders } from '../AppProviders';
+import type { DeployResult } from '../api/types';
+import { deployResults } from '../test/fixtures';
+import { DeployProgress, type DeployProgressProps } from './DeployProgress';
+
+const ok = 'rgb(47, 107, 58)';
+const error = 'rgb(180, 35, 24)';
+const mono = /^"?IBM Plex Mono"?/;
+
+function renderProgress(props: DeployProgressProps = {}) {
+  const view = render(
+    <AppProviders queryClient={new QueryClient()}>
+      <DeployProgress {...props} />
+    </AppProviders>,
+  );
+  const rerender = (next: DeployProgressProps) =>
+    view.rerender(
+      <AppProviders queryClient={new QueryClient()}>
+        <DeployProgress {...next} />
+      </AppProviders>,
+    );
+  return { ...view, rerender };
+}
+
+const region = () => screen.getByRole('region', { name: 'Průběh a výsledek nasazení' });
+const stepList = () => within(region()).getByRole('list', { name: 'Kroky nasazení' });
+const steps = () => within(stepList()).getAllByRole('listitem');
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('průběh nasazení', () => {
+  it('bez výsledku ukáže „Probíhá nasazení“ a linku průběhu', () => {
+    renderProgress();
+
+    expect(within(region()).getByText('Probíhá nasazení')).toBeInTheDocument();
+    expect(within(region()).getByRole('progressbar')).toBeInTheDocument();
+    expect(within(region()).queryByRole('list', { name: 'Kroky nasazení' })).not.toBeInTheDocument();
+  });
+
+  it('ukáže čas od začátku jako m:ss', () => {
+    vi.useFakeTimers();
+    renderProgress({ upload: { loaded: 0, total: 2048 } });
+
+    expect(within(region()).getByText('0:00')).toBeInTheDocument();
+
+    act(() => vi.advanceTimersByTime(3_000));
+    expect(within(region()).getByText('0:03')).toBeInTheDocument();
+
+    act(() => vi.advanceTimersByTime(62_000));
+    expect(within(region()).getByText('1:05')).toBeInTheDocument();
+  });
+
+  it('po příchodu výsledku průběh zmizí a ukáže se výsledek', () => {
+    const { rerender } = renderProgress();
+
+    rerender({ result: deployResults.newPrototypeOk });
+
+    expect(within(region()).queryByText('Probíhá nasazení')).not.toBeInTheDocument();
+    expect(within(region()).queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(within(region()).getByRole('heading', { name: 'Nasazeno' })).toBeInTheDocument();
+  });
+});
+
+describe('výsledek USPECH', () => {
+  it.each<[string, DeployResult, string]>([
+    ['nový prototyp', deployResults.newPrototypeOk, 'Nasazeno'],
+    ['nová verze', deployResults.newVersionOk, 'Nasazeno, verze 4'],
+    ['návrat na verzi (F04)', deployResults.rollbackOk, 'Aktuální je verze 1'],
+  ])('%s ukáže výsledek jednou větou', (_, result, sentence) => {
+    renderProgress({ result });
+
+    expect(within(region()).getByRole('heading', { name: sentence })).toBeInTheDocument();
+  });
+
+  it('ukáže odkaz na prototyp, který se otevře v novém panelu', () => {
+    renderProgress({ result: deployResults.newPrototypeOk });
+
+    const link = within(region()).getByRole('link', { name: /demo-novy\.proto\.localhost/ });
+    expect(link).toHaveAttribute('href', 'https://demo-novy.proto.localhost/');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.getAttribute('rel')).toMatch(/\bnoopener\b/);
+  });
+
+  it('ukáže log kroků číslovaný 01, 02… se stavem ok a detailem', () => {
+    renderProgress({ result: deployResults.newPrototypeOk });
+
+    const items = steps();
+    expect(items).toHaveLength(5);
+    deployResults.newPrototypeOk.steps.forEach((step, i) => {
+      expect(within(items[i]).getByText(String(i + 1).padStart(2, '0'))).toBeInTheDocument();
+      expect(within(items[i]).getByText(step.name)).toBeInTheDocument();
+      expect(within(items[i]).getByText('ok')).toBeInTheDocument();
+    });
+    expect(within(items[1]).getByText('Verze 1, 3 soubory')).toBeInTheDocument();
+    expect(within(items[2]).getByText('HTTP 200')).toBeInTheDocument();
+  });
+
+  it('ukáže varování, výsledek zůstane úspěšný', () => {
+    renderProgress({ result: deployResults.newVersionHistoryFailed });
+
+    expect(within(region()).getByRole('heading', { name: 'Nasazeno, verze 4' })).toBeInTheDocument();
+    expect(within(region()).getByText('Záznam v historii se nepodařilo zapsat.')).toBeInTheDocument();
+    expect(within(steps()[3]).getByText('chyba')).toBeInTheDocument();
+  });
+});
+
+describe('výsledek NEUSPECH', () => {
+  it.each<[string, DeployResult, string]>([
+    ['nový prototyp', deployResults.newPrototypeUnavailable, 'Nasazení se nezdařilo'],
+    ['nová verze', deployResults.newVersionWriteFailed, 'Nasazení se nezdařilo'],
+    ['návrat na verzi (F04)', deployResults.rollbackUnavailable, 'Návrat na verzi 1 se nezdařil'],
+    ['smazání (F04)', deployResults.deleteFailed, 'Smazání se nezdařilo'],
+  ])('%s ukáže větu o neúspěchu a hlášku z backendu', (_, result, sentence) => {
+    renderProgress({ result });
+
+    expect(within(region()).getByRole('heading', { name: sentence })).toBeInTheDocument();
+    expect(within(region()).getByText(result.error!)).toBeInTheDocument();
+    expect(within(region()).queryByRole('heading', { name: /^Nasazeno/ })).not.toBeInTheDocument();
+  });
+
+  it('ukáže kroky včetně toho, který selhal, s detailem', () => {
+    renderProgress({ result: deployResults.newPrototypeUnavailable });
+
+    const items = steps();
+    expect(items).toHaveLength(5);
+    expect(within(items[2]).getByText('Otestovat dostupnost na subdoméně')).toBeInTheDocument();
+    expect(within(items[2]).getByText('chyba')).toBeInTheDocument();
+    expect(within(items[2]).getByText('HTTP 500')).toBeInTheDocument();
+    expect(within(items[3]).getByText('Obnovit předchozí stav a zapsat chybu do historie')).toBeInTheDocument();
+    expect(within(items[3]).getByText('ok')).toBeInTheDocument();
+  });
+
+  it('bez adresy (prototyp se nezaložil) neukáže odkaz', () => {
+    renderProgress({ result: deployResults.newPrototypeUnavailable });
+
+    expect(within(region()).queryByRole('link')).not.toBeInTheDocument();
+  });
+});
+
+describe('vzhled logu podle docs/design.md', () => {
+  it('kroky jsou v IBM Plex Mono, stav ok zeleně a chyba červeně', () => {
+    renderProgress({ result: deployResults.newPrototypeUnavailable });
+
+    const items = steps();
+    expect(getComputedStyle(within(items[0]).getByText('Zkontrolovat archiv a subdoménu')).fontFamily).toMatch(mono);
+    expect(getComputedStyle(within(items[0]).getByText('01')).fontFamily).toMatch(mono);
+    expect(getComputedStyle(within(items[0]).getByText('ok')).color).toBe(ok);
+    expect(getComputedStyle(within(items[2]).getByText('chyba')).color).toBe(error);
+  });
+});

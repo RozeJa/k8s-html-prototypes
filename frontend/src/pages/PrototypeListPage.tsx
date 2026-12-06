@@ -1,9 +1,7 @@
 import type { KeyboardEvent, MouseEvent } from 'react';
 import {
   Alert,
-  Box,
   Button,
-  Link,
   Table,
   TableBody,
   TableCell,
@@ -17,6 +15,7 @@ import { errorText } from '../api/client';
 import { usePrototypes } from '../api/queries';
 import type { PrototypeListItem } from '../api/types';
 import { formatDateTime } from '../format';
+import { ExternalLink } from '../layout/ExternalLink';
 import { PageTitle } from '../layout/PageTitle';
 import { colors, fonts } from '../theme';
 
@@ -101,22 +100,7 @@ function PrototypeRow({ item }: { item: PrototypeListItem }) {
       }}
     >
       <TableCell>
-        <Link
-          href={item.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          sx={{ ...mono, fontWeight: 500 }}
-        >
-          {item.subdomain}
-          {/* inline-block, aby podtržení odkazu nešlo pod šipku */}
-          <Box
-            component="span"
-            aria-hidden
-            sx={{ display: 'inline-block', ml: 0.5, color: colors.inkMuted }}
-          >
-            ↗
-          </Box>
-        </Link>
+        <ExternalLink href={item.url}>{item.subdomain}</ExternalLink>
       </TableCell>
       <TableCell sx={version ? mono : { color: colors.inkMuted, whiteSpace: 'nowrap' }}>
         {version ? `v${version.number}` : 'bez verze'}

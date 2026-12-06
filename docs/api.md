@@ -94,6 +94,8 @@ type Simulate = 'NEDOSTUPNOST' | 'CHYBA_ZAPISU' | 'CHYBA_MAZANI';
 | `GET /api/history/subdomains` | - | `string[]` všech subdomén v historii včetně smazaných prototypů |
 
 - `description` nad 500 znaků: `400`. FE delší text vůbec nepustí (AK-30).
+  Backend před kontrolou délky a uložením převede `\r\n` na `\n`: prohlížeč v multipartu posílá
+  každý konec řádku jako `\r\n`, takže 500znakový víceřádkový popis by jinak měl přes 500.
 - `simulate` bez `DEMO_FAULTS=true`: `400`.
 - Neúspěšné nasazení (nedostupnost, chyba zápisu) je obchodní výsledek: `200` s `outcome: 'NEUSPECH'`.
 - Databáze nedostupná během kontroly: `503 {"message": "Kontrolu nelze dokončit, zkuste to znovu."}`.

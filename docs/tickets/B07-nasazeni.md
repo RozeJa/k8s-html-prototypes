@@ -12,7 +12,8 @@ a obě koncové větve.
 ## Rozsah
 
 - `POST /api/prototypes` a `POST /api/prototypes/:id/versions` podle `docs/api.md`. Multer na disk do
-  `TMP_DIR`, limit `MAX_ARCHIVE_BYTES + 1` -> chyba K2 v `422`. Popis nad 500 znaků `400`. Dočasný
+  `TMP_DIR`, limit `MAX_ARCHIVE_BYTES + 1` -> chyba K2 v `422`. Popis nad 500 znaků `400`, délka se počítá až po převodu
+  `\r\n` na `\n` (prohlížeč tak posílá konce řádků v multipartu; test s víceřádkovým popisem o 500 znacích). Dočasný
   soubor se smaže vždy.
 - Kontrola (B03). Neprošla -> `422`, nic se neuloží, do historie nic (FR-16).
 - SVC-02: u nového prototypu založení `AKTIVNI` (souběh na stejnou subdoménu skončí chybou S3

@@ -126,6 +126,8 @@ export const theme = createTheme({
           },
         },
         input: { padding: '8px 10px' },
+        // Odsazení nese samotná textarea jako u jednořádkového pole, jinak by se sčítalo.
+        multiline: { padding: 0 },
       },
     },
     MuiInputLabel: {
@@ -139,6 +141,19 @@ export const theme = createTheme({
           fontWeight: 500,
           color: colors.ink,
           '&.Mui-focused': { color: colors.ink },
+        },
+      },
+    },
+    // Bez šedého kruhu při najetí, fokus klávesnicí má obrys jako ostatní prvky.
+    MuiRadio: {
+      defaultProps: { size: 'small' },
+      styleOverrides: {
+        root: {
+          padding: 4,
+          marginRight: 2,
+          color: colors.inkMuted,
+          '&:hover': { backgroundColor: 'transparent', color: colors.ink },
+          '&.Mui-checked': { color: colors.ink },
         },
       },
     },
