@@ -27,3 +27,17 @@ Integrační přes HTTP, nastavení tří verzí přes endpointy z B07.
 
 Po návratu na v1 ověřit i `GET /api/prototypes/:id`: `current` jen u v1 (mutace výběru aktuální
 verze v B05 testy přežila).
+
+## Review
+
+- Kolo 1: SCHVALENO. Doporučení řeší doladění B08a (spolu s B09a, stejné soubory, po opravě B07):
+  1. Zámek: horní mez čekajících změn na pod (-> 503), `lock_timeout`, keepalive a
+     `connectionTimeoutMillis` na zamykacím spojení, `client.end()` bez blokování odpovědi
+     (24 čekajících změn vyčerpalo spojení Postgresu a shodilo i čtení a obsluhu).
+  2. Šetrné ukončení na SIGTERM (`enableShutdownHooks`, dokončit rozběhnuté změny), jinak rolling
+     update nechá změnu napůl bez záznamu v historii (ověřeno reviewerem).
+  3. Požadavek, jehož klient odešel při čekání na zámek, se nemá provést.
+  4. Když selže i obnovení, odpověď ať hlásí skutečný stav ukazatele (jako oprava B07).
+  5. `findVersion` s chybou DB -> 503, ne 500.
+  6. Testy: 503 ze zámku, nečitelný index.html vybrané verze, změny různých prototypů na sebe nečekají.
+  7. api.md: 400 a 503 u `current-version`; `1e300` v hlášce.

@@ -68,7 +68,7 @@ interface Step { name: StepName; status: 'OK' | 'CHYBA'; detail: string | null }
 
 interface DeployResult {
   outcome: Outcome; action: Action;
-  prototypeId: string; subdomain: string; url: string | null;   // null u smazání
+  prototypeId: string; subdomain: string; url: string | null;   // null, když subdoména nic neobsluhuje (úspěšné smazání)
   versionNumber: number | null;     // nová / vybraná verze; u neúspěchu číslo, které se nepovedlo
   currentVersionNumber: number | null;  // co subdoména vrací po dokončení
   error: string | null;             // srozumitelná hláška pro uživatele u NEUSPECH
@@ -86,7 +86,7 @@ type Simulate = 'NEDOSTUPNOST' | 'CHYBA_ZAPISU' | 'CHYBA_MAZANI';
 | `GET /api/config` | - | `{ domain, portalHost, maxDescriptionLength: 500, maxArchiveBytes, demoFaults: boolean }` |
 | `GET /api/prototypes` | - | `PrototypeListItem[]`, jen `AKTIVNI`, podle subdomény |
 | `GET /api/prototypes/:id` | - | `PrototypeDetail`, smazaný nebo neexistující `404` |
-| `POST /api/prototypes` | multipart: `subdomain`, `archive` (soubor), `description?`, `simulate?` | `200 DeployResult`, kontrola neprošla `422 {errors: CheckError[]}` |
+| `POST /api/prototypes` | multipart: `subdomain`, `archive` (soubor), `description?`, `simulate?` | `200 DeployResult`, kontrola neprošla `422 {errors: CheckError[], total: number}` |
 | `POST /api/prototypes/:id/versions` | multipart: `archive`, `description?`, `simulate?` | jako výše |
 | `POST /api/prototypes/:id/current-version` | `{ versionNumber, simulate? }` | `200 DeployResult`, verze už je aktuální `409`, neexistuje `404` |
 | `DELETE /api/prototypes/:id` | `{ simulate? }` | `200 DeployResult` |
@@ -96,7 +96,16 @@ type Simulate = 'NEDOSTUPNOST' | 'CHYBA_ZAPISU' | 'CHYBA_MAZANI';
 - `description` nad 500 znaků: `400`. FE delší text vůbec nepustí (AK-30).
   Backend před kontrolou délky a uložením převede `\r\n` na `\n`: prohlížeč v multipartu posílá
   každý konec řádku jako `\r\n`, takže 500znakový víceřádkový popis by jinak měl přes 500.
+- `422`: `total` je skutečný počet porušení (chyby subdomény i archivu). Při `total` do 101 nese
+  `errors` všechny chyby a `total === errors.length`. Při `total` od 102 nese `errors` prvních 100
+  chyb v obvyklém pořadí (subdoména, pak archiv podle pravidla a cesty) a na konci jednu souhrnnou
+  `{ rule, file: null, message: "… a další N chyby." / "… a dalších N chyb." }` (N = `total - 100`,
+  vždy aspoň 2, `rule` = pravidlo, kterého je mezi vynechanými nejvíc, při shodě dřívější v pořadí
+  K1-K6). Souhrnná položka se do `total` nepočítá. Souhrn pozná FE jen podle `total > errors.length`,
+  `file: null` mají i S1-S3, K1-K3. Omezení je kvůli NFR-04 (FR-07 chce všechny chyby najednou).
 - `simulate` bez `DEMO_FAULTS=true`: `400`.
 - Neúspěšné nasazení (nedostupnost, chyba zápisu) je obchodní výsledek: `200` s `outcome: 'NEUSPECH'`.
+  `currentVersionNumber` a `url` popisují skutečný stav i tehdy, když obnovení (SVC-06) selže
+  (např. subdoména dál obsluhuje neúspěšnou verzi, protože se nepodařilo vrátit ukazatel).
 - Databáze nedostupná během kontroly: `503 {"message": "Kontrolu nelze dokončit, zkuste to znovu."}`.
 - Chyby validace mimo kontrolu archivu: `400 {"message": string}`.

@@ -80,7 +80,10 @@ export interface CheckError {
 }
 
 export interface CheckFailedResponse {
+  /** Nad limitem backendu končí souhrnnou položkou „… a dalších N chyb.“ */
   errors: CheckError[];
+  /** Skutečný počet chyb, souhrnná položka se nepočítá. */
+  total: number;
 }
 
 export interface MessageResponse {

@@ -322,6 +322,20 @@ export const checkErrors = {
     { rule: 'K5', file: 'node_modules/', message: 'Složka node_modules/ do prototypu nepatří.' },
     { rule: 'K4', file: '.env', message: 'Přípona souboru není povolená.' },
   ],
+  total: 4,
+} satisfies CheckFailedResponse;
+
+/** 422 nad limitem: backend pošle prvních 100 chyb a souhrnnou položku, `total` nese skutečný počet. */
+export const truncatedCheckErrors = {
+  errors: [
+    ...Array.from({ length: 100 }, (_, i) => ({
+      rule: 'K5' as const,
+      file: `node_modules/balicek-${i + 1}/`,
+      message: `Složka node_modules/balicek-${i + 1}/ do prototypu nepatří.`,
+    })),
+    { rule: 'K5', file: null, message: '… a dalších 51 chyb.' },
+  ],
+  total: 151,
 } satisfies CheckFailedResponse;
 
 /** Archiv `.zip` dané velikosti v bajtech, obsah na kontrolu FE nemá vliv. */

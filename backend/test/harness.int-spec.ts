@@ -1,7 +1,7 @@
 import request from 'supertest';
 import type { AppConfig } from '../src/config/config';
 import { APP_CONFIG } from '../src/config/config.module';
-import { createTestApp, testEnv } from './harness';
+import { createTestApp, emptyTestBucket, listKeys, putObject, testEnv } from './harness';
 
 describe('Harness: createTestApp', () => {
   it('test dostupnosti míří na vlastní HTTP server testovací aplikace (SVC-05)', async () => {
@@ -31,5 +31,16 @@ describe('Harness: proměnné prostředí se po každém testu obnoví', () => {
     expect(process.env.MAX_ARCHIVE_BYTES).toBeUndefined();
     expect(process.env.S3_BUCKET).toBe(testEnv.S3_BUCKET);
     expect(process.env.SLACK_WEBHOOK_URL).toBe(testEnv.SLACK_WEBHOOK_URL);
+  });
+});
+
+describe('Harness: úklid bucketu (B07)', () => {
+  it('smaže i klíč se zakázaným znakem, který by dávkové mazání v Garage odmítlo', async () => {
+    await putObject('00000000-0000-4000-8000-000000000000/v1/a\u0001.html', 'x');
+    await putObject('00000000-0000-4000-8000-000000000000/v1/index.html', 'x');
+
+    await emptyTestBucket();
+
+    expect(await listKeys()).toEqual([]);
   });
 });

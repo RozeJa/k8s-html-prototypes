@@ -37,12 +37,12 @@ const tooManyEntries = (limit: string): CheckError => ({
   message: `Archiv obsahuje víc než ${limit} položek.`,
 });
 
-/** Paths over 1000 B are reported as their first 200 characters and an ellipsis. */
+/** Paths over 400 B are reported as their first 200 characters and an ellipsis (B07, review B03 round 3). */
 const shortened = (path: string) => `${path.slice(0, 200)}…`;
 const tooLongError = (path: string): CheckError => ({
   rule: 'K6',
   file: shortened(path),
-  message: `Cesta ${shortened(path)} je delší než 1000 bajtů.`,
+  message: `Cesta ${shortened(path)} je delší než 400 bajtů.`,
 });
 
 // RAR 5 signature followed by junk: what a renamed .rar looks like.
@@ -457,7 +457,7 @@ describe('Oprava po review B03', () => {
       file,
       message: `Cesta ${file} obsahuje řídicí znak.`,
     });
-    // Review round 2: a path over 1000 B is reported shortened, see tooLongError below.
+    // Review round 2: a long path is reported shortened, see tooLongError. B07 lowered the limit to 400 B.
     const tooLong = (path: string): CheckError => tooLongError(path);
 
     // fflate sets the UTF-8 flag only for non-ASCII names, hence the č.
@@ -482,17 +482,17 @@ describe('Oprava po review B03', () => {
       ).toEqual([]);
     });
 
-    it('K6: cesta s 1000 B UTF-8 projde, 1001 B ne', async () => {
-      const max = `${'x'.repeat(995)}.html`;
-      const over = `${'x'.repeat(996)}.html`;
-      expect(Buffer.byteLength(max)).toBe(1000);
+    it('K6: cesta s 400 B UTF-8 projde, 401 B ne', async () => {
+      const max = `${'x'.repeat(395)}.html`;
+      const over = `${'x'.repeat(396)}.html`;
+      expect(Buffer.byteLength(max)).toBe(400);
       expect(await check({ ...validFiles, [max]: 'x' })).toEqual([]);
       expect(await check({ ...validFiles, [over]: 'x' })).toEqual([tooLong(over)]);
     });
 
     it('K6: délka se měří v bajtech UTF-8, ne ve znacích', async () => {
-      const file = `${'č'.repeat(498)}.html`;
-      expect(file.length).toBeLessThan(1000);
+      const file = `${'č'.repeat(198)}.html`;
+      expect(file.length).toBeLessThan(400);
       expect(await check({ ...validFiles, [file]: 'x' })).toEqual([tooLong(file)]);
     });
 
@@ -683,7 +683,7 @@ describe('Oprava po review B03', () => {
 
 describe('Oprava po review B03 kolo 2', () => {
   describe('K6 dlouhá jména se hlásí hned při čtení a zkráceně', () => {
-    it('K6: jméno delší než 1000 B se hlásí zkrácené na 200 znaků a …', async () => {
+    it('K6: jméno delší než 400 B se hlásí zkrácené na 200 znaků a …', async () => {
       const file = `${'dlouhé-jméno-'.repeat(400)}.html`;
       const errors = await check({ ...validFiles, [file]: 'x' });
       expect(errors).toEqual([tooLongError(file)]);
@@ -712,10 +712,10 @@ describe('Oprava po review B03 kolo 2', () => {
       );
     });
 
-    it('K6: hranice 1000 B se počítá z klíče, ./ a // se nezapočítají', async () => {
-      const key = `dir/${'x'.repeat(991)}.html`;
-      expect(Buffer.byteLength(key)).toBe(1000);
-      const keyOver = `dir/${'x'.repeat(992)}.html`;
+    it('K6: hranice 400 B se počítá z klíče, ./ a // se nezapočítají', async () => {
+      const key = `dir/${'x'.repeat(391)}.html`;
+      expect(Buffer.byteLength(key)).toBe(400);
+      const keyOver = `dir/${'x'.repeat(392)}.html`;
       expect(
         await check({ ...validFiles, [`./${key}`]: 'x', [key.replace('dir/', 'dir//')]: 'y' }),
       ).toEqual([{ rule: 'K6', file: key, message: `Archiv obsahuje soubor ${key} vícekrát.` }]);
@@ -728,13 +728,14 @@ describe('Oprava po review B03 kolo 2', () => {
     it('K6: tisíce jmen po 17 000 znacích (stejná délka) doběhnou rychle a odpověď zůstane malá', async () => {
       // V8 hashes strings over 16 383 characters by length only, a Set of such names is quadratic.
       const files: Record<string, ZipContent> = { 'index.html': INDEX };
-      const longCount = 2500;
+      // 2000 long names keep the directory within the budget lowered to 400 B names in B07.
+      const longCount = 2000;
       for (let i = 0; i < longCount; i++) {
         const suffix = `-${String(i).padStart(4, '0')}.html`;
         files[`${'a'.repeat(17_000 - suffix.length)}${suffix}`] = '';
       }
       // Short entries keep the directory within the per entry budget.
-      for (let i = 0; i < 14_500; i++) files[`s/${i}.js`] = '';
+      for (let i = 0; i < 15_000; i++) files[`s/${i}.js`] = '';
       const path = await writeTemp(buildZip(files));
 
       const started = Date.now();
@@ -742,9 +743,17 @@ describe('Oprava po review B03 kolo 2', () => {
       const elapsed = Date.now() - started;
 
       expect(elapsed).toBeLessThan(5000);
-      expect(errors).toHaveLength(longCount);
-      expect(errors.every((e) => e.rule === 'K6' && e.file?.length === 201)).toBe(true);
-      expect(JSON.stringify(errors).length).toBeLessThan(longCount * 600);
+      // B07: at most 100 errors and a summary of the rest.
+      expect(errors).toHaveLength(101);
+      expect(errors.slice(0, 100).every((e) => e.rule === 'K6' && e.file?.length === 201)).toBe(
+        true,
+      );
+      expect(errors[100]).toEqual({
+        rule: 'K6',
+        file: null,
+        message: `… a dalších ${new Intl.NumberFormat('cs-CZ').format(longCount - 100)} chyb.`,
+      });
+      expect(JSON.stringify(errors).length).toBeLessThan(101 * 600);
     }, 120_000);
   });
 
@@ -752,7 +761,8 @@ describe('Oprava po review B03 kolo 2', () => {
     const directoryTooBig: CheckError = {
       rule: 'K2',
       file: null,
-      message: 'Seznam souborů v archivu je příliš velký. Jména souborů smí mít nejvýš 1000 bajtů.',
+      message:
+        'Seznam souborů v archivu je příliš velký: jména souborů smí mít nejvýš 400 bajtů a komentáře a doplňující pole položek nejvýš 2048 bajtů.',
     };
 
     it('K2: archiv se třemi položkami a adresářem přes 10 kB dá jen K2, další pravidla se nevyhodnotí', async () => {
@@ -772,9 +782,9 @@ describe('Oprava po review B03 kolo 2', () => {
       ).toEqual([]);
     });
 
-    it('K2: položky s 1000 B jmény a běžnými poli navíc projdou', async () => {
+    it('K2: položky s 400 B jmény a běžnými poli navíc projdou', async () => {
       const files: Record<string, ZipContent> = { 'index.html': INDEX };
-      for (let i = 0; i < 20; i++) files[`${String(i).padStart(4, '0')}${'x'.repeat(991)}.js`] = '';
+      for (let i = 0; i < 20; i++) files[`${String(i).padStart(4, '0')}${'x'.repeat(393)}.js`] = '';
       expect(await check(files)).toEqual([]);
     });
   });

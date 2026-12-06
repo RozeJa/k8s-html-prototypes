@@ -8,9 +8,21 @@ const S_IFLNK = 0o120000;
 const DEFLATE = 8;
 const END_RECORD_BYTES = 22;
 const SHOWN_CHARS = 200;
+const UNICODE_PATH_FIELD = 0x7075;
 
-/** Longest storage key in UTF-8 bytes, the 1024 B S3 limit minus the `<id>/v<n>/` prefix. */
-export const MAX_KEY_BYTES = 1000;
+/**
+ * Longest storage key in UTF-8 bytes. Garage on LMDB refuses keys over 511 B, the `<id>/v<n>/`
+ * prefix and a margin leave 400.
+ */
+export const MAX_KEY_BYTES = 400;
+
+/** The installed yauzl does not behave as this code relies on, a server fault and not a bad archive. */
+export class ZipLibraryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ZipLibraryError';
+  }
+}
 
 export interface ArchiveEntry {
   /**
@@ -57,8 +69,15 @@ export class ZipArchive {
       decodeStrings: false,
       autoClose: false,
     });
-    // yauzl keeps the directory offset only as its read cursor, typed wrongly in @types/yauzl.
-    const { readEntryCursor } = zip as unknown as { readEntryCursor: number };
+    // yauzl keeps the directory offset only as its read cursor, an internal field another yauzl
+    // version may lack. Without it the directory budget would compare against NaN and pass.
+    const { readEntryCursor } = zip as unknown as { readEntryCursor: unknown };
+    if (typeof readEntryCursor !== 'number') {
+      zip.close();
+      throw new ZipLibraryError(
+        'yauzl has no numeric readEntryCursor, the version is not supported',
+      );
+    }
     return new ZipArchive(zip, readEntryCursor);
   }
 
@@ -113,10 +132,12 @@ export class ZipArchive {
 
 function toArchiveEntry(raw: Entry, dataStart: number): ArchiveEntry {
   // strictFileNames false converts `\` to `/`, ZIPs from old Windows tools use it as the separator.
+  // Only the first Unicode Path field counts: yauzl would try every one until a CRC matches.
+  const unicodePath = raw.extraFields.find((f) => f.id === UNICODE_PATH_FIELD);
   const path = getFileNameLowLevel(
     raw.generalPurposeBitFlag,
     raw.fileNameRaw,
-    raw.extraFields,
+    unicodePath ? [unicodePath] : [],
     false,
   );
   const segments = path.split('/').filter((s) => s !== '' && s !== '.');

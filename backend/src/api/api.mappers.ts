@@ -2,10 +2,13 @@ import { NotFoundException } from '@nestjs/common';
 import type { HistoryEntry } from '../generated/prisma/client';
 import type { HistoryEntryItem } from './api.types';
 
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Same text as the FE mock, the detail page shows it. */
 export const prototypeNotFound = () => new NotFoundException({ message: 'Prototyp neexistuje.' });
 
-export const prototypeUrl = (subdomain: string, domain: string) => `https://${subdomain}.${domain}/`;
+export const prototypeUrl = (subdomain: string, domain: string) =>
+  `https://${subdomain}.${domain}/`;
 
 /** Code point order: the database collation would put `demo1` before `demo-b`. */
 export const byCodePoint = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

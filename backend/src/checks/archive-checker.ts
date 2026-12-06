@@ -2,18 +2,27 @@ import { stat } from 'node:fs/promises';
 import { Inject, Injectable } from '@nestjs/common';
 import type { AppConfig } from '../config/config';
 import { APP_CONFIG } from '../config/config.module';
+import { countNumber, plural } from '../common/czech';
 import { hasForbiddenKeyChar } from '../storage/key-chars';
-import { sortErrors, type CheckError } from './check-error';
-import { MAX_KEY_BYTES, ZipArchive, type ArchiveEntry } from './zip-archive';
+import { sortErrors, type CheckError, type CheckResult, type CheckRule } from './check-error';
+import { MAX_KEY_BYTES, ZipArchive, ZipLibraryError, type ArchiveEntry } from './zip-archive';
 
 const FORBIDDEN_FOLDER = /^(\.git|node_modules)$/i;
 // SVC-01 matches these against folder names too, a `.env/` folder leaks secrets as well (Q-B03-1).
 const FORBIDDEN_NAME = /^(\.env|id_rsa)|\.(pem|key|p12|pfx)$/i;
-// A header, a name of MAX_KEY_BYTES, room for extra fields (Unicode path repeats the name) and
-// a comment. Bounds the time and memory for names before the directory is read.
-const DIRECTORY_BYTES_PER_ENTRY = 46 + MAX_KEY_BYTES + 2048;
+// Extra fields (Unicode path repeats the name) and the comment of one entry, on average.
+const ENTRY_EXTRA_BYTES = 2048;
+// A header, a name of MAX_KEY_BYTES and the extras. Bounds the time and memory for names before
+// the directory is read.
+const DIRECTORY_BYTES_PER_ENTRY = 46 + MAX_KEY_BYTES + ENTRY_EXTRA_BYTES;
 // The ZIP64 end record and its locator lie between the directory and the end record.
 const ZIP64_END_BYTES = 56 + 20;
+
+/**
+ * FR-07 wants every error at once, but an archive of 20 000 bad names gives 70 000 of them and
+ * holding them all costs over 1 GB (NFR-04), so a response carries at most this many.
+ */
+export const MAX_CHECK_ERRORS = 100;
 
 /** Rules K1-K6 of SVC-01 over a ZIP file on disk, without extracting it. */
 @Injectable()
@@ -24,47 +33,67 @@ export class ArchiveChecker {
     this.allowedExtensions = new Set(config.allowedExtensions);
   }
 
-  /** Every violated rule at once, `[]` when the archive passes. */
-  async check(path: string): Promise<CheckError[]> {
+  /** Every violated rule at once, `[]` when the archive passes. See `evaluate`. */
+  async check(path: string, maxErrors = MAX_CHECK_ERRORS): Promise<CheckError[]> {
+    return (await this.evaluate(path, maxErrors)).errors;
+  }
+
+  /**
+   * The errors and their real count. Over `maxErrors + 1` errors only the first `maxErrors` are
+   * kept and a summary of the others ends the list, so a summary always stands for at least two.
+   */
+  async evaluate(path: string, maxErrors = MAX_CHECK_ERRORS): Promise<CheckResult> {
     // Outside the K1 try: a missing temp file is a server error, not an invalid upload.
     const { size } = await stat(path);
     let archive: ZipArchive;
     try {
       archive = await ZipArchive.open(path);
-    } catch {
-      return [k1()];
+    } catch (error) {
+      if (error instanceof ZipLibraryError) throw error;
+      return single(k1());
     }
     try {
       const { maxArchiveEntries } = this.config;
       if (archive.entryCount > maxArchiveEntries)
-        return [k2(`Archiv obsahuje víc než ${countNumber.format(maxArchiveEntries)} položek.`)];
+        return single(
+          k2(`Archiv obsahuje víc než ${countNumber.format(maxArchiveEntries)} položek.`),
+        );
       if (archive.directorySize > archive.entryCount * DIRECTORY_BYTES_PER_ENTRY + ZIP64_END_BYTES)
-        return [
+        return single(
           k2(
-            `Seznam souborů v archivu je příliš velký. Jména souborů smí mít nejvýš ${MAX_KEY_BYTES} bajtů.`,
+            `Seznam souborů v archivu je příliš velký: jména souborů smí mít nejvýš ${MAX_KEY_BYTES} bajtů a komentáře a doplňující pole položek nejvýš ${ENTRY_EXTRA_BYTES} bajtů.`,
           ),
-        ];
+        );
       let entries: ArchiveEntry[];
       try {
         entries = await archive.readEntries();
       } catch {
-        return [k1()];
+        return single(k1());
       }
-      return this.checkEntries(size, entries);
+      return this.checkEntries(size, entries, new ErrorCollector(maxErrors));
     } finally {
       archive.close();
     }
   }
 
-  private checkEntries(archiveSize: number, entries: ArchiveEntry[]): CheckError[] {
-    // The portal could not extract such an archive in B07, so it is not a usable ZIP.
-    if (entries.some((e) => !e.decodable)) return [k1()];
+  /** K2 for an upload that went over MAX_ARCHIVE_BYTES and was not stored at all. */
+  tooLarge(): CheckError {
+    return k2(
+      `Archiv nebo jeho rozbalený obsah je větší než ${formatSize(this.config.maxArchiveBytes)}.`,
+    );
+  }
 
-    const errors: CheckError[] = [];
+  private checkEntries(
+    archiveSize: number,
+    entries: ArchiveEntry[],
+    errors: ErrorCollector,
+  ): CheckResult {
+    // The portal could not extract such an archive, so it is not a usable ZIP.
+    if (entries.some((e) => !e.decodable)) return single(k1());
+
     const limit = this.config.maxArchiveBytes;
     const contentSize = entries.reduce((sum, e) => sum + e.size, 0);
-    if (archiveSize > limit || contentSize > limit)
-      errors.push(k2(`Archiv nebo jeho rozbalený obsah je větší než ${formatSize(limit)}.`));
+    if (archiveSize > limit || contentSize > limit) errors.push(this.tooLarge());
 
     if (!entries.some((e) => !e.isDirectory && e.key === 'index.html'))
       errors.push({
@@ -115,8 +144,50 @@ export class ArchiveChecker {
         message: `Archiv obsahuje zakázanou složku ${folder}.`,
       });
 
-    return sortErrors(errors);
+    return errors.result();
   }
+}
+
+/** Keeps the first `max + 1` errors in report order and only counts the others per rule. */
+class ErrorCollector {
+  private kept: CheckError[] = [];
+  private readonly counts = new Map<CheckRule, number>();
+  private total = 0;
+
+  constructor(private readonly max: number) {}
+
+  push(error: CheckError): void {
+    this.total += 1;
+    this.counts.set(error.rule, (this.counts.get(error.rule) ?? 0) + 1);
+    this.kept.push(error);
+    // Trimming in batches keeps the sorting cheap while tens of thousands of errors pass.
+    if (this.kept.length >= 2 * this.max + 100) this.kept = this.first(this.max + 1);
+  }
+
+  /** All errors up to `max + 1`, otherwise the first `max` and a summary of the others. */
+  result(): CheckResult {
+    const { total } = this;
+    if (total <= this.max + 1) return { errors: this.first(total), total };
+    const shown = this.first(this.max);
+    const omitted = new Map(this.counts);
+    for (const e of shown) omitted.set(e.rule, omitted.get(e.rule)! - 1);
+    const count = total - shown.length;
+    let rule: CheckRule = 'K1';
+    let most = 0;
+    // Rules in K1-K6 order, so a tie goes to the earlier one.
+    for (const [r, n] of [...omitted].sort(([a], [b]) => (a < b ? -1 : 1)))
+      if (n > most) [rule, most] = [r, n];
+    const others = `${plural(count, 'další', 'další', 'dalších')} ${countNumber.format(count)} ${plural(count, 'chyba', 'chyby', 'chyb')}`;
+    return { errors: [...shown, { rule, file: null, message: `… a ${others}.` }], total };
+  }
+
+  private first(n: number): CheckError[] {
+    return sortErrors(this.kept).slice(0, n);
+  }
+}
+
+function single(error: CheckError): CheckResult {
+  return { errors: [error], total: 1 };
 }
 
 function k1(): CheckError {
@@ -155,8 +226,6 @@ function extension(name: string): string {
   const dot = name.lastIndexOf('.');
   return dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
 }
-
-const countNumber = new Intl.NumberFormat('cs-CZ');
 
 // Same units and rounding as formatSize in the frontend, the default limit gives "1 GB".
 const sizeNumber = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1, useGrouping: false });

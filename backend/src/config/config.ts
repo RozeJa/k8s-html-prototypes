@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 export interface AppConfig {
@@ -18,6 +19,11 @@ export interface AppConfig {
     /** How long S3 may stay silent before a request fails, so a dead S3 cannot hang a deploy. */
     requestTimeoutMs: number;
   };
+  /**
+   * Deadline of a whole HTTP request including the upload, 0 = none. Node's default of 300 s would
+   * cut a 1 GB archive off on a slow line.
+   */
+  uploadRequestTimeoutMs: number;
   /** Inactivity after which a prototype response is cut off, a stalled visitor holds an S3 read. */
   servingIdleTimeoutMs: number;
   oidc: { issuer: string; clientId: string; clientSecret: string };
@@ -42,6 +48,8 @@ export interface AppConfig {
   maxArchiveEntries: number;
   availabilityCheckBaseUrl: string | null;
   availabilityTimeoutMs: number;
+  /** Where an uploaded archive is stored until its request ends, absolute. */
+  tmpDir: string;
   demoFaults: boolean;
   authDevLogin: boolean;
   /** Absolute path to the `vite build` output, `null` = the portal serves no frontend. */
@@ -103,6 +111,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       requestTimeoutMs: int('S3_REQUEST_TIMEOUT_MS', 30000),
     },
     servingIdleTimeoutMs: int('SERVING_IDLE_TIMEOUT_MS', 60000),
+    uploadRequestTimeoutMs: int('UPLOAD_REQUEST_TIMEOUT_MS', 3_600_000),
     oidc: {
       issuer: required('OIDC_ISSUER'),
       clientId: required('OIDC_CLIENT_ID'),
@@ -129,6 +138,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     maxArchiveEntries: int('MAX_ARCHIVE_ENTRIES', 20_000),
     availabilityCheckBaseUrl: optional('AVAILABILITY_CHECK_BASE_URL'),
     availabilityTimeoutMs: int('AVAILABILITY_TIMEOUT_MS', 10000),
+    tmpDir: resolve(optional('TMP_DIR') ?? tmpdir()),
     demoFaults: bool('DEMO_FAULTS'),
     authDevLogin: bool('AUTH_DEV_LOGIN'),
     frontendDistDir: frontendDistDir && resolve(frontendDistDir),

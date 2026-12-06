@@ -27,7 +27,10 @@ function instant(name: string, value: unknown): Date | undefined {
   if (!m) throw invalid(name);
   const [y, mo, d, h, mi, s] = m.slice(1).map(Number);
   // Date silently rolls over 2026-11-31 to 1 December and accepts 24:00, a round trip catches it.
-  const fields = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+  // setUTCFullYear, because Date.UTC reads years 0-99 as 1900-1999.
+  const fields = new Date(0);
+  fields.setUTCFullYear(y, mo - 1, d);
+  fields.setUTCHours(h, mi, s);
   const exact = [y, mo - 1, d, h, mi, s];
   const actual = [
     fields.getUTCFullYear(),
@@ -69,10 +72,8 @@ export class HistoryController {
 
   @Get('subdomains')
   async subdomains(): Promise<string[]> {
-    const rows = await this.prisma.historyEntry.findMany({
-      distinct: ['subdomain'],
-      select: { subdomain: true },
-    });
+    // Prisma does `distinct` in memory over the whole table, groupBy is done by the database.
+    const rows = await this.prisma.historyEntry.groupBy({ by: ['subdomain'] });
     return rows.map((r) => r.subdomain).sort(byCodePoint);
   }
 }

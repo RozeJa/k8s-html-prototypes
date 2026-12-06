@@ -63,3 +63,36 @@ export interface HistoryResponse {
   entries: HistoryEntryItem[];
   summary: { total: number; failed: number };
 }
+
+export type Simulate = 'NEDOSTUPNOST' | 'CHYBA_ZAPISU' | 'CHYBA_MAZANI';
+
+/** Names of the BPMN tasks, exactly as in docs/api.md. */
+export type StepName =
+  | 'Zkontrolovat archiv a subdoménu'
+  | 'Uložit archiv jako novou verzi'
+  | 'Nastavit vybranou verzi jako aktuální'
+  | 'Smazat prototyp a uvolnit subdoménu'
+  | 'Otestovat dostupnost na subdoméně'
+  | 'Obnovit předchozí stav a zapsat chybu do historie'
+  | 'Poslat e-mail o chybě autorovi změny'
+  | 'Zapsat změnu do historie nasazení'
+  | 'Odeslat notifikaci do Slacku';
+
+export interface Step {
+  name: StepName;
+  status: 'OK' | 'CHYBA';
+  detail: string | null;
+}
+
+export interface DeployResult {
+  outcome: Outcome;
+  action: Action;
+  prototypeId: string;
+  subdomain: string;
+  url: string | null;
+  versionNumber: number | null;
+  currentVersionNumber: number | null;
+  error: string | null;
+  warnings: string[];
+  steps: Step[];
+}

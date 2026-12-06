@@ -8,10 +8,9 @@ import {
   newestFirst,
   prototypeNotFound,
   prototypeUrl,
+  UUID,
 } from './api.mappers';
 import type { PrototypeDetail, PrototypeListItem } from './api.types';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Controller('api/prototypes')
 export class PrototypesController {

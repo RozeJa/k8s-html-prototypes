@@ -44,10 +44,13 @@ export function UploadForm(props: UploadFormProps) {
   return <LoadedUploadForm {...props} config={config.data} />;
 }
 
-const checkErrorsOf = (error: unknown) =>
-  error instanceof ApiError && error.status === 422
-    ? (error.body as CheckFailedResponse | null)?.errors
-    : undefined;
+const checkFailureOf = (error: unknown) => {
+  const body =
+    error instanceof ApiError && error.status === 422
+      ? (error.body as Partial<CheckFailedResponse> | null)
+      : null;
+  return body?.errors ? { errors: body.errors, total: body.total } : undefined;
+};
 
 function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { config: Config }) {
   const queryClient = useQueryClient();
@@ -64,7 +67,7 @@ function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { c
     mutationFn: (form: FormData) => apiUpload<DeployResult>(endpoint, form, setUpload),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['prototypes'] }),
     onError: (error) => {
-      if (!checkErrorsOf(error)) return;
+      if (!checkFailureOf(error)) return;
       // FR-07: subdoména a popis zůstanou, archiv se vybírá znovu.
       setFile(null);
       if (fileInput.current) fileInput.current.value = '';
@@ -73,7 +76,7 @@ function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { c
 
   const pending = deploy.isPending;
   const result = deploy.data;
-  const checkErrors = checkErrorsOf(deploy.error);
+  const checkFailure = checkFailureOf(deploy.error);
   const canSubmit = !!file && (!!fixedHost || subdomain.trim() !== '') && !pending;
 
   const submit = (event: FormEvent) => {
@@ -181,8 +184,8 @@ function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { c
       )}
 
       {(pending || result) && <DeployProgress key={attempt} result={result} upload={upload} />}
-      {checkErrors && <CheckErrorList errors={checkErrors} />}
-      {deploy.isError && !checkErrors && <Alert severity="error">{errorText(deploy.error)}</Alert>}
+      {checkFailure && <CheckErrorList {...checkFailure} />}
+      {deploy.isError && !checkFailure && <Alert severity="error">{errorText(deploy.error)}</Alert>}
       {result?.outcome === 'USPECH' && (
         <Box>
           <Button component={RouterLink} to={`/prototypy/${result.prototypeId}`} variant="outlined">

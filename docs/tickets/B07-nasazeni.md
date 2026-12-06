@@ -75,3 +75,10 @@ Ticket B03 byl puštěn po třetím vrácení. B07 opraví (každé testem; kód
 6. Hláška K2 u rozpočtu adresáře ať zmíní i komentáře a extra pole, ne jen délku jmen.
 Měření a reprodukce: /tmp/claude-1000/s/420581891915/scratchpad/review-b03-r3/ (big/ctrl-20k.zip,
 big/plain-20k.zip, big/crc-max.zip, scripts/measure2.js, gen-crc.js).
+
+## Review
+
+- Kolo 1: VRACENO (422 s limitem bez změny kontraktu a s chybným počtem v UI, souběh nahrání bez zámku).
+- Kolo 2: SCHVALENO. Doporučení do B08a: test dvojí chyby u nového prototypu (`newServed`),
+  věta v .env.example, že `UPLOAD_REQUEST_TIMEOUT_MS` pod 60 s neplatí (Node prohodí s headersTimeout);
+  FE: oddělovač tisíců v nadpisu počtu chyb.

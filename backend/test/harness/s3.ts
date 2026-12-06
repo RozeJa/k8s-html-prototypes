@@ -1,6 +1,7 @@
 import {
   CreateBucketCommand,
   DeleteBucketCommand,
+  DeleteObjectCommand,
   DeleteObjectsCommand,
   ListBucketsCommand,
   GetObjectCommand,
@@ -8,6 +9,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+import { hasForbiddenKeyChar } from '../../src/storage/key-chars';
 import { TEST_BUCKET_PREFIX, testEnv } from './env';
 
 export const testBucket = testEnv.S3_BUCKET;
@@ -45,7 +47,11 @@ export async function getObjectText(key: string): Promise<string> {
 }
 
 export async function emptyTestBucket(bucket = testBucket): Promise<void> {
-  const keys = await listKeys('', bucket);
+  const all = await listKeys('', bucket);
+  // Garage refuses a whole batch naming such a key (MalformedXML), a leftover would break every next test.
+  for (const Key of all.filter(hasForbiddenKeyChar))
+    await testS3.send(new DeleteObjectCommand({ Bucket: bucket, Key }));
+  const keys = all.filter((key) => !hasForbiddenKeyChar(key));
   for (let i = 0; i < keys.length; i += 1000) {
     await testS3.send(
       new DeleteObjectsCommand({

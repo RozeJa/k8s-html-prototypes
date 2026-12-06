@@ -1,10 +1,17 @@
-import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { AppConfig } from '../config/config';
 import { APP_CONFIG } from '../config/config.module';
 import { PrismaClient } from '../generated/prisma/client';
-import type { CheckError } from './check-error';
+import { checkUnavailable, type CheckError } from './check-error';
 
 const DNS_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** S3, also when a concurrent upload takes the subdomain after the check (unique index). */
+export const subdomainTaken = (): CheckError => ({
+  rule: 'S3',
+  file: null,
+  message: 'Subdoména je obsazená.',
+});
 
 /** Rules S1-S3 of SVC-01 for a new prototype. */
 @Injectable()
@@ -34,8 +41,7 @@ export class SubdomainChecker {
     const errors: CheckError[] = [];
     if (this.isReserved(subdomain))
       errors.push({ rule: 'S2', file: null, message: `Subdoména ${subdomain} je rezervovaná.` });
-    if (await this.isTaken(subdomain))
-      errors.push({ rule: 'S3', file: null, message: 'Subdoména je obsazená.' });
+    if (await this.isTaken(subdomain)) errors.push(subdomainTaken());
     return errors;
   }
 
@@ -56,9 +62,7 @@ export class SubdomainChecker {
       return active !== null;
     } catch (error) {
       this.logger.error('Subdomain check could not read the database', error);
-      throw new ServiceUnavailableException({
-        message: 'Kontrolu nelze dokončit, zkuste to znovu.',
-      });
+      throw checkUnavailable();
     }
   }
 }

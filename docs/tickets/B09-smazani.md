@@ -22,3 +22,14 @@ Integrační přes HTTP.
 ## Doplněno z F04
 
 `DELETE` bez simulace musí přijmout tělo `{}` i žádné tělo (Q-F04-2).
+
+## Review
+
+- Kolo 1: SCHVALENO. Doporučení řeší doladění B09a (po opravě B07 a review B08, stejné soubory):
+  1. Test větve „soubory smazané, zápis stavu do DB selhal“ (mutace spolknutí chyby přežila).
+  2. Test částečného selhání `deletePrefix` (druhá dávka).
+  3. `DELETE` s tělem jiného Content-Type než JSON se tiše ignoruje a smaže naostro: odmítnout 415/400
+     (týká se i `current-version`).
+  4. Nevalidní JSON vrací anglický text Nestu a pole mimo kontrakt: jednotná česká `400 {message}`.
+  5. Hláška 503 u smazání a návratu nemá být „Kontrolu nelze dokončit…“.
+  6. Testy pro přeživší mutace (prohozený detail kroku, varování při nezapsané historii).

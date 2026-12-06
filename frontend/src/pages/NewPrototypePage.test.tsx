@@ -7,7 +7,7 @@ import { renderApp } from '../test/render';
 import { captureFormData } from '../test/formData';
 import { deferred } from '../test/deferred';
 import { mockLocationAssign } from '../test/location';
-import { checkErrors, deployResults, zipFile } from '../test/fixtures';
+import { checkErrors, deployResults, truncatedCheckErrors, zipFile } from '../test/fixtures';
 import {
   DROP_TEXT,
   MONO,
@@ -268,6 +268,7 @@ describe('kontrola neprošla (422, FR-07)', () => {
   it('subdoména a popis zůstanou, výběr souboru se vyprázdní (AK-03)', async () => {
     const s1: CheckFailedResponse = {
       errors: [{ rule: 'S1', file: null, message: 'Subdoména smí obsahovat jen malá písmena, číslice a pomlčku.' }],
+      total: 1,
     };
     respondWith(422, s1);
     const { user } = renderApp(PATH);
@@ -282,6 +283,44 @@ describe('kontrola neprošla (422, FR-07)', () => {
     expect(within(main()).getByText(DROP_TEXT)).toBeInTheDocument();
     expect(archiveInput().value).toBe('');
     expect(submitButton()).toBeDisabled();
+  });
+
+  it('nad limitem vezme počet z total a souhrnnou položku ukáže jen jako větu', async () => {
+    respondWith(422, truncatedCheckErrors);
+    const { user } = renderApp(PATH);
+
+    await submit(user);
+
+    const list = await findCheckErrors();
+    expect(within(main()).getByRole('heading', { name: 'Kontrola neprošla: 151 chyb' })).toBeInTheDocument();
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(101);
+    expect(within(items[99]).getByText('K5')).toBeInTheDocument();
+    expect(within(items[99]).getByText('node_modules/balicek-100/')).toBeInTheDocument();
+    expect(items[100]).toHaveTextContent(/^… a dalších 51 chyb\.$/);
+    expect(within(items[100]).queryByText('K5')).not.toBeInTheDocument();
+  });
+
+  it('chyba S1 bez souboru pod limitem zůstane řádkem s kódem pravidla', async () => {
+    respondWith(422, checkErrors);
+    const { user } = renderApp(PATH);
+
+    await submit(user);
+
+    const items = within(await findCheckErrors()).getAllByRole('listitem');
+    expect(within(items[0]).getByText('S1')).toBeInTheDocument();
+  });
+
+  it('422 bez total spočítá chyby podle seznamu', async () => {
+    respondWith(422, { errors: checkErrors.errors });
+    const { user } = renderApp(PATH);
+
+    await submit(user);
+
+    const list = await findCheckErrors();
+    expect(within(main()).getByRole('heading', { name: 'Kontrola neprošla: 4 chyby' })).toBeInTheDocument();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
+    expect(within(list).getAllByText('K5')).toHaveLength(2);
   });
 
   it('neukáže průběh ani výsledek nasazení', async () => {
