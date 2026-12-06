@@ -1,0 +1,307 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn" exporter="Camunda Modeler" exporterVersion="5.0.0">
+  <bpmn:documentation>Nasazování aplikačních prototypů na cluster Kubernetes - TO-BE. Autoři: Jan Rožek, Teodor Rafael Šejnoha.</bpmn:documentation>
+  <bpmn:dataStore id="DS_hist" name="Historie nasazení" />
+  <bpmn:dataStore id="DS_s3" name="Úložiště prototypů (S3)" />
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="P_obchod" name="Obchodní oddělení (objednavatel)" />
+    <bpmn:participant id="P_nasazeni" name="Nasazení prototypu přes portál (TO-BE)" processRef="Process_nasazeni" />
+    <bpmn:messageFlow id="M1" name="Žádost o schválení" sourceRef="T_zadost" targetRef="P_obchod" />
+    <bpmn:messageFlow id="M2" name="Rozhodnutí a subdoména" sourceRef="P_obchod" targetRef="E_rozh" />
+    <bpmn:messageFlow id="M3" name="Odkaz a popis změny" sourceRef="T_slack" targetRef="P_obchod" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_nasazeni" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_1">
+      <bpmn:lane id="L_zhot" name="Zhotovitel prototypu">
+        <bpmn:flowNodeRef>Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_triaz</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_schv</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_zadost</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E_rozh</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_schvaleno</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_zam</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_m_schv</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_typ</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_m_up</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_nahrat</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_verze</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_potvrdit</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="L_portal" name="Portál prototypů">
+        <bpmn:flowNodeRef>T_k_archiv</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_k</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_ulozit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_obnovit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_smazat</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_m_test</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_test</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_dost</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_obnov_auto</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_mail</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_fail</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_m_hist</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_hist</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_slack</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_ok</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start" name="Požadavek na změnu prototypu vznikl">
+      <bpmn:outgoing>F01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:businessRuleTask id="T_triaz" name="Roztřídit požadavek">
+      <bpmn:documentation>Rozhodovací tabulka „Triáž požadavku“ (OMO1_T4_Triaz - Rožek, Šejnoha.dmn).</bpmn:documentation>
+      <bpmn:incoming>F01</bpmn:incoming>
+      <bpmn:outgoing>F02</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+    <bpmn:exclusiveGateway id="G_schv" name="Schválení obchodem potřeba?">
+      <bpmn:incoming>F02</bpmn:incoming>
+      <bpmn:outgoing>F03</bpmn:outgoing>
+      <bpmn:outgoing>F04</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sendTask id="T_zadost" name="Požádat obchod o schválení">
+      <bpmn:incoming>F03</bpmn:incoming>
+      <bpmn:outgoing>F05</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:intermediateCatchEvent id="E_rozh" name="Rozhodnutí obchodu přijato">
+      <bpmn:incoming>F05</bpmn:incoming>
+      <bpmn:outgoing>F06</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MsgDef_1" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:exclusiveGateway id="G_schvaleno" name="Schváleno?">
+      <bpmn:incoming>F06</bpmn:incoming>
+      <bpmn:outgoing>F07</bpmn:outgoing>
+      <bpmn:outgoing>F08</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_zam" name="Požadavek zamítnut">
+      <bpmn:incoming>F07</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:exclusiveGateway id="G_m_schv">
+      <bpmn:incoming>F04</bpmn:incoming>
+      <bpmn:incoming>F08</bpmn:incoming>
+      <bpmn:outgoing>F09</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:exclusiveGateway id="G_typ" name="Typ požadavku?">
+      <bpmn:incoming>F09</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+      <bpmn:outgoing>F12</bpmn:outgoing>
+      <bpmn:outgoing>F13</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:exclusiveGateway id="G_m_up">
+      <bpmn:incoming>F10</bpmn:incoming>
+      <bpmn:incoming>F17</bpmn:incoming>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="T_nahrat" name="Nahrát archiv prototypu">
+      <bpmn:incoming>F11</bpmn:incoming>
+      <bpmn:outgoing>F14</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DA01"><bpmn:targetRef>D_archiv</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:task id="T_verze" name="Vybrat verzi k obnovení">
+      <bpmn:incoming>F12</bpmn:incoming>
+      <bpmn:outgoing>F20</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="T_potvrdit" name="Potvrdit smazání prototypu">
+      <bpmn:incoming>F13</bpmn:incoming>
+      <bpmn:outgoing>F27</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="T_k_archiv" name="Zkontrolovat archiv a subdoménu">
+      <bpmn:incoming>F14</bpmn:incoming>
+      <bpmn:outgoing>F15</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:exclusiveGateway id="G_k" name="Kontroly prošly?">
+      <bpmn:incoming>F15</bpmn:incoming>
+      <bpmn:outgoing>F17</bpmn:outgoing>
+      <bpmn:outgoing>F18</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="T_ulozit" name="Uložit archiv jako novou verzi">
+      <bpmn:incoming>F18</bpmn:incoming>
+      <bpmn:outgoing>F19</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DA02"><bpmn:targetRef>D_s3</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:task id="T_obnovit" name="Nastavit vybranou verzi jako aktuální">
+      <bpmn:incoming>F20</bpmn:incoming>
+      <bpmn:outgoing>F21</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DA03"><bpmn:targetRef>D_s3</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:task id="T_smazat" name="Smazat prototyp a uvolnit subdoménu">
+      <bpmn:incoming>F27</bpmn:incoming>
+      <bpmn:outgoing>F28</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DA04"><bpmn:targetRef>D_s3_2</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:exclusiveGateway id="G_m_test">
+      <bpmn:incoming>F19</bpmn:incoming>
+      <bpmn:incoming>F21</bpmn:incoming>
+      <bpmn:outgoing>F22</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="T_test" name="Otestovat dostupnost na subdoméně">
+      <bpmn:incoming>F22</bpmn:incoming>
+      <bpmn:outgoing>F23</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:exclusiveGateway id="G_dost" name="Prototyp dostupný?">
+      <bpmn:incoming>F23</bpmn:incoming>
+      <bpmn:outgoing>F24</bpmn:outgoing>
+      <bpmn:outgoing>F25</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="T_obnov_auto" name="Obnovit předchozí stav a zapsat chybu do historie">
+      <bpmn:incoming>F25</bpmn:incoming>
+      <bpmn:outgoing>F26</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DA06"><bpmn:targetRef>D_hist</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="T_mail" name="Poslat e-mail o chybě autorovi změny">
+      <bpmn:incoming>F26</bpmn:incoming>
+      <bpmn:outgoing>F32</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="End_fail" name="Změna neprovedena, platí předchozí stav">
+      <bpmn:incoming>F32</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:exclusiveGateway id="G_m_hist">
+      <bpmn:incoming>F24</bpmn:incoming>
+      <bpmn:incoming>F28</bpmn:incoming>
+      <bpmn:outgoing>F29</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="T_hist" name="Zapsat změnu do historie nasazení">
+      <bpmn:incoming>F29</bpmn:incoming>
+      <bpmn:outgoing>F30</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DA05"><bpmn:targetRef>D_hist</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="T_slack" name="Odeslat notifikaci do Slacku">
+      <bpmn:incoming>F30</bpmn:incoming>
+      <bpmn:outgoing>F31</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="End_ok" name="Změna provedena, obchod informován">
+      <bpmn:incoming>F31</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F01" sourceRef="Start" targetRef="T_triaz" />
+    <bpmn:sequenceFlow id="F02" sourceRef="T_triaz" targetRef="G_schv" />
+    <bpmn:sequenceFlow id="F03" name="Ano" sourceRef="G_schv" targetRef="T_zadost" />
+    <bpmn:sequenceFlow id="F04" name="Ne" sourceRef="G_schv" targetRef="G_m_schv" />
+    <bpmn:sequenceFlow id="F05" sourceRef="T_zadost" targetRef="E_rozh" />
+    <bpmn:sequenceFlow id="F06" sourceRef="E_rozh" targetRef="G_schvaleno" />
+    <bpmn:sequenceFlow id="F07" name="Ne" sourceRef="G_schvaleno" targetRef="End_zam" />
+    <bpmn:sequenceFlow id="F08" name="Ano" sourceRef="G_schvaleno" targetRef="G_m_schv" />
+    <bpmn:sequenceFlow id="F09" sourceRef="G_m_schv" targetRef="G_typ" />
+    <bpmn:sequenceFlow id="F10" name="Nový prototyp nebo nová verze" sourceRef="G_typ" targetRef="G_m_up" />
+    <bpmn:sequenceFlow id="F11" sourceRef="G_m_up" targetRef="T_nahrat" />
+    <bpmn:sequenceFlow id="F12" name="Návrat na předchozí verzi" sourceRef="G_typ" targetRef="T_verze" />
+    <bpmn:sequenceFlow id="F13" name="Smazání prototypu" sourceRef="G_typ" targetRef="T_potvrdit" />
+    <bpmn:sequenceFlow id="F14" sourceRef="T_nahrat" targetRef="T_k_archiv" />
+    <bpmn:sequenceFlow id="F15" sourceRef="T_k_archiv" targetRef="G_k" />
+    <bpmn:sequenceFlow id="F17" name="Ne, portál vypíše chyby" sourceRef="G_k" targetRef="G_m_up" />
+    <bpmn:sequenceFlow id="F18" name="Ano" sourceRef="G_k" targetRef="T_ulozit" />
+    <bpmn:sequenceFlow id="F19" sourceRef="T_ulozit" targetRef="G_m_test" />
+    <bpmn:sequenceFlow id="F20" sourceRef="T_verze" targetRef="T_obnovit" />
+    <bpmn:sequenceFlow id="F21" sourceRef="T_obnovit" targetRef="G_m_test" />
+    <bpmn:sequenceFlow id="F22" sourceRef="G_m_test" targetRef="T_test" />
+    <bpmn:sequenceFlow id="F23" sourceRef="T_test" targetRef="G_dost" />
+    <bpmn:sequenceFlow id="F24" name="Ano" sourceRef="G_dost" targetRef="G_m_hist" />
+    <bpmn:sequenceFlow id="F25" name="Ne" sourceRef="G_dost" targetRef="T_obnov_auto" />
+    <bpmn:sequenceFlow id="F26" sourceRef="T_obnov_auto" targetRef="T_mail" />
+    <bpmn:sequenceFlow id="F32" sourceRef="T_mail" targetRef="End_fail" />
+    <bpmn:sequenceFlow id="F27" sourceRef="T_potvrdit" targetRef="T_smazat" />
+    <bpmn:sequenceFlow id="F28" sourceRef="T_smazat" targetRef="G_m_hist" />
+    <bpmn:sequenceFlow id="F29" sourceRef="G_m_hist" targetRef="T_hist" />
+    <bpmn:sequenceFlow id="F30" sourceRef="T_hist" targetRef="T_slack" />
+    <bpmn:sequenceFlow id="F31" sourceRef="T_slack" targetRef="End_ok" />
+    <bpmn:dataObject id="Obj_archiv" />
+    <bpmn:dataObjectReference id="D_archiv" name="Archiv prototypu (.zip)" dataObjectRef="Obj_archiv" />
+    <bpmn:dataStoreReference id="D_s3" name="Úložiště prototypů (S3)" dataStoreRef="DS_s3" />
+    <bpmn:dataStoreReference id="D_s3_2" name="Úložiště prototypů (S3)" dataStoreRef="DS_s3" />
+    <bpmn:dataStoreReference id="D_hist" name="Historie nasazení" dataStoreRef="DS_hist" />
+    <bpmn:textAnnotation id="A_triaz"><bpmn:text>Triáž podle rozhodovací tabulky: obchod předem schvaluje jen nový prototyp a smazání. Úpravu a návrat verze zhotovitel provede rovnou.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:association id="As_A_triaz" associationDirection="None" sourceRef="T_triaz" targetRef="A_triaz" />
+    <bpmn:textAnnotation id="A_sub"><bpmn:text>U nového prototypu se zadává i subdoména, doména je pevně daná. Nová verze se nahrává k vybranému prototypu, subdoména se nemění.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:association id="As_A_sub" associationDirection="None" sourceRef="T_nahrat" targetRef="A_sub" />
+    <bpmn:textAnnotation id="A_kontroly"><bpmn:text>Archiv: platný zip s index.html, jen statické soubory, bez .env, .git, klíčů a node_modules, nejvýš 1 GB. Subdoména nového prototypu: formát (a-z, 0-9, pomlčka), volná, není rezervovaná.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:association id="As_A_kontroly" associationDirection="None" sourceRef="T_k_archiv" targetRef="A_kontroly" />
+    <bpmn:textAnnotation id="A_wildcard"><bpmn:text>Nasazení cluster nemění: portál podle subdomény vrací obsah stejnojmenného prototypu z úložiště (jednou nastavený wildcard pro subdomény prototypů s jedním certifikátem).</bpmn:text></bpmn:textAnnotation>
+    <bpmn:association id="As_A_wildcard" associationDirection="None" sourceRef="T_ulozit" targetRef="A_wildcard" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_1">
+    <bpmndi:BPMNPlane id="Plane_1" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="P_obchod_di" bpmnElement="P_obchod" isHorizontal="true"><dc:Bounds x="160" y="40" width="2340" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P_nasazeni_di" bpmnElement="P_nasazeni" isHorizontal="true"><dc:Bounds x="160" y="160" width="2340" height="960" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_zhot_di" bpmnElement="L_zhot" isHorizontal="true"><dc:Bounds x="190" y="160" width="2310" height="460" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_portal_di" bpmnElement="L_portal" isHorizontal="true"><dc:Bounds x="190" y="620" width="2310" height="500" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start"><dc:Bounds x="240" y="312" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="218" y="375" width="80" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_triaz_di" bpmnElement="T_triaz"><dc:Bounds x="290" y="290" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_schv_di" bpmnElement="G_schv" isMarkerVisible="true"><dc:Bounds x="440" y="305" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="375" y="262" width="85" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_zadost_di" bpmnElement="T_zadost"><dc:Bounds x="520" y="180" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E_rozh_di" bpmnElement="E_rozh"><dc:Bounds x="640" y="202" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="612" y="243" width="92" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_schvaleno_di" bpmnElement="G_schvaleno" isMarkerVisible="true"><dc:Bounds x="710" y="195" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="705" y="176" width="60" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_zam_di" bpmnElement="End_zam"><dc:Bounds x="800" y="202" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="778" y="243" width="80" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_m_schv_di" bpmnElement="G_m_schv" isMarkerVisible="true"><dc:Bounds x="710" y="305" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_typ_di" bpmnElement="G_typ" isMarkerVisible="true"><dc:Bounds x="800" y="305" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="850" y="290" width="80" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_m_up_di" bpmnElement="G_m_up" isMarkerVisible="true"><dc:Bounds x="1100" y="305" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_nahrat_di" bpmnElement="T_nahrat"><dc:Bounds x="1190" y="290" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_verze_di" bpmnElement="T_verze"><dc:Bounds x="1000" y="400" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_potvrdit_di" bpmnElement="T_potvrdit"><dc:Bounds x="1000" y="505" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_k_archiv_di" bpmnElement="T_k_archiv"><dc:Bounds x="1190" y="660" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_k_di" bpmnElement="G_k" isMarkerVisible="true"><dc:Bounds x="1470" y="675" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1435" y="730" width="85" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_ulozit_di" bpmnElement="T_ulozit"><dc:Bounds x="1570" y="660" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_obnovit_di" bpmnElement="T_obnovit"><dc:Bounds x="1570" y="840" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_smazat_di" bpmnElement="T_smazat"><dc:Bounds x="1190" y="1015" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_m_test_di" bpmnElement="G_m_test" isMarkerVisible="true"><dc:Bounds x="1710" y="675" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_test_di" bpmnElement="T_test"><dc:Bounds x="1800" y="660" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_dost_di" bpmnElement="G_dost" isMarkerVisible="true"><dc:Bounds x="1940" y="675" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1920" y="640" width="95" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_obnov_auto_di" bpmnElement="T_obnov_auto"><dc:Bounds x="1915" y="810" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_mail_di" bpmnElement="T_mail"><dc:Bounds x="1915" y="925" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_fail_di" bpmnElement="End_fail"><dc:Bounds x="1840" y="947" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1810" y="988" width="95" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_m_hist_di" bpmnElement="G_m_hist" isMarkerVisible="true"><dc:Bounds x="2040" y="675" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_hist_di" bpmnElement="T_hist"><dc:Bounds x="2130" y="660" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_slack_di" bpmnElement="T_slack"><dc:Bounds x="2270" y="660" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_ok_di" bpmnElement="End_ok"><dc:Bounds x="2412" y="682" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2385" y="723" width="95" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="D_archiv_di" bpmnElement="D_archiv"><dc:Bounds x="1330" y="175" width="36" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1372" y="185" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="D_s3_di" bpmnElement="D_s3"><dc:Bounds x="1595" y="762" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1652" y="770" width="75" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="D_s3_2_di" bpmnElement="D_s3_2"><dc:Bounds x="1320" y="968" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1375" y="975" width="75" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="D_hist_di" bpmnElement="D_hist"><dc:Bounds x="2155" y="760" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="2210" y="770" width="80" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_triaz_di" bpmnElement="A_triaz"><dc:Bounds x="230" y="430" width="240" height="70" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_sub_di" bpmnElement="A_sub"><dc:Bounds x="1310" y="300" width="165" height="100" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_kontroly_di" bpmnElement="A_kontroly"><dc:Bounds x="1195" y="752" width="290" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_wildcard_di" bpmnElement="A_wildcard"><dc:Bounds x="1560" y="470" width="250" height="85" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F01_di" bpmnElement="F01"><di:waypoint x="276" y="330" /><di:waypoint x="290" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F02_di" bpmnElement="F02"><di:waypoint x="390" y="330" /><di:waypoint x="440" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F03_di" bpmnElement="F03"><di:waypoint x="465" y="305" /><di:waypoint x="465" y="220" /><di:waypoint x="520" y="220" /><bpmndi:BPMNLabel><dc:Bounds x="471" y="225" width="22" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F04_di" bpmnElement="F04"><di:waypoint x="490" y="330" /><di:waypoint x="710" y="330" /><bpmndi:BPMNLabel><dc:Bounds x="496" y="312" width="20" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F05_di" bpmnElement="F05"><di:waypoint x="620" y="220" /><di:waypoint x="640" y="220" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F06_di" bpmnElement="F06"><di:waypoint x="676" y="220" /><di:waypoint x="710" y="220" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F07_di" bpmnElement="F07"><di:waypoint x="760" y="220" /><di:waypoint x="800" y="220" /><bpmndi:BPMNLabel><dc:Bounds x="764" y="202" width="20" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F08_di" bpmnElement="F08"><di:waypoint x="735" y="245" /><di:waypoint x="735" y="305" /><bpmndi:BPMNLabel><dc:Bounds x="741" y="265" width="22" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F09_di" bpmnElement="F09"><di:waypoint x="760" y="330" /><di:waypoint x="800" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="850" y="330" /><di:waypoint x="1100" y="330" /><bpmndi:BPMNLabel><dc:Bounds x="880" y="335" width="180" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11"><di:waypoint x="1150" y="330" /><di:waypoint x="1190" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12"><di:waypoint x="825" y="355" /><di:waypoint x="825" y="440" /><di:waypoint x="1000" y="440" /><bpmndi:BPMNLabel><dc:Bounds x="840" y="410" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F13_di" bpmnElement="F13"><di:waypoint x="825" y="355" /><di:waypoint x="825" y="545" /><di:waypoint x="1000" y="545" /><bpmndi:BPMNLabel><dc:Bounds x="840" y="515" width="80" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F14_di" bpmnElement="F14"><di:waypoint x="1240" y="370" /><di:waypoint x="1240" y="660" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F15_di" bpmnElement="F15"><di:waypoint x="1290" y="700" /><di:waypoint x="1470" y="700" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F17_di" bpmnElement="F17"><di:waypoint x="1495" y="675" /><di:waypoint x="1495" y="250" /><di:waypoint x="1125" y="250" /><di:waypoint x="1125" y="305" /><bpmndi:BPMNLabel><dc:Bounds x="1501" y="450" width="80" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F18_di" bpmnElement="F18"><di:waypoint x="1520" y="700" /><di:waypoint x="1570" y="700" /><bpmndi:BPMNLabel><dc:Bounds x="1526" y="682" width="22" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F19_di" bpmnElement="F19"><di:waypoint x="1670" y="700" /><di:waypoint x="1710" y="700" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F20_di" bpmnElement="F20"><di:waypoint x="1100" y="440" /><di:waypoint x="1150" y="440" /><di:waypoint x="1150" y="880" /><di:waypoint x="1570" y="880" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F21_di" bpmnElement="F21"><di:waypoint x="1670" y="880" /><di:waypoint x="1735" y="880" /><di:waypoint x="1735" y="725" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F22_di" bpmnElement="F22"><di:waypoint x="1760" y="700" /><di:waypoint x="1800" y="700" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F23_di" bpmnElement="F23"><di:waypoint x="1900" y="700" /><di:waypoint x="1940" y="700" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F24_di" bpmnElement="F24"><di:waypoint x="1990" y="700" /><di:waypoint x="2040" y="700" /><bpmndi:BPMNLabel><dc:Bounds x="1996" y="682" width="22" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F25_di" bpmnElement="F25"><di:waypoint x="1965" y="725" /><di:waypoint x="1965" y="810" /><bpmndi:BPMNLabel><dc:Bounds x="1971" y="760" width="20" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F26_di" bpmnElement="F26"><di:waypoint x="1965" y="890" /><di:waypoint x="1965" y="925" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F32_di" bpmnElement="F32"><di:waypoint x="1915" y="965" /><di:waypoint x="1876" y="965" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F27_di" bpmnElement="F27"><di:waypoint x="1100" y="545" /><di:waypoint x="1120" y="545" /><di:waypoint x="1120" y="1055" /><di:waypoint x="1190" y="1055" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F28_di" bpmnElement="F28"><di:waypoint x="1290" y="1055" /><di:waypoint x="2065" y="1055" /><di:waypoint x="2065" y="725" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F29_di" bpmnElement="F29"><di:waypoint x="2090" y="700" /><di:waypoint x="2130" y="700" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F30_di" bpmnElement="F30"><di:waypoint x="2230" y="700" /><di:waypoint x="2270" y="700" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F31_di" bpmnElement="F31"><di:waypoint x="2370" y="700" /><di:waypoint x="2412" y="700" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M1_di" bpmnElement="M1"><di:waypoint x="550" y="180" /><di:waypoint x="550" y="120" /><bpmndi:BPMNLabel><dc:Bounds x="462" y="128" width="80" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M2_di" bpmnElement="M2"><di:waypoint x="658" y="120" /><di:waypoint x="658" y="202" /><bpmndi:BPMNLabel><dc:Bounds x="664" y="128" width="95" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M3_di" bpmnElement="M3"><di:waypoint x="2320" y="660" /><di:waypoint x="2320" y="120" /><bpmndi:BPMNLabel><dc:Bounds x="2328" y="128" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DA01_di" bpmnElement="DA01"><di:waypoint x="1280" y="290" /><di:waypoint x="1330" y="215" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DA02_di" bpmnElement="DA02"><di:waypoint x="1620" y="740" /><di:waypoint x="1620" y="762" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DA03_di" bpmnElement="DA03"><di:waypoint x="1620" y="840" /><di:waypoint x="1620" y="812" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DA04_di" bpmnElement="DA04"><di:waypoint x="1290" y="1030" /><di:waypoint x="1320" y="1005" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DA05_di" bpmnElement="DA05"><di:waypoint x="2180" y="740" /><di:waypoint x="2180" y="760" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DA06_di" bpmnElement="DA06"><di:waypoint x="2015" y="830" /><di:waypoint x="2155" y="790" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="As_A_triaz_di" bpmnElement="As_A_triaz"><di:waypoint x="340" y="370" /><di:waypoint x="340" y="430" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="As_A_sub_di" bpmnElement="As_A_sub"><di:waypoint x="1290" y="345" /><di:waypoint x="1310" y="345" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="As_A_kontroly_di" bpmnElement="As_A_kontroly"><di:waypoint x="1240" y="740" /><di:waypoint x="1240" y="752" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="As_A_wildcard_di" bpmnElement="As_A_wildcard"><di:waypoint x="1640" y="660" /><di:waypoint x="1640" y="555" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

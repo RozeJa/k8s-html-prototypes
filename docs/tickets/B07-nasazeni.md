@@ -1,0 +1,46 @@
+# B07 Nasazení nového prototypu a nové verze
+
+**Zadání:** UC-01, UC-02, FR-03, FR-04, FR-07, FR-08, FR-13 až FR-16, FR-18, SVC-02, SVC-05,
+SVC-06, SVC-08, NFR-03, NFR-04; AK-02 až AK-13, AK-17, AK-27 až AK-30
+**Závisí na:** B02, B03, B04, B05, B06
+
+## Cíl
+
+Jádro procesu: brána „Kontroly prošly?“, uložení verze, test dostupnosti, brána „Prototyp dostupný?“
+a obě koncové větve.
+
+## Rozsah
+
+- `POST /api/prototypes` a `POST /api/prototypes/:id/versions` podle `docs/api.md`. Multer na disk do
+  `TMP_DIR`, limit `MAX_ARCHIVE_BYTES + 1` -> chyba K2 v `422`. Popis nad 500 znaků `400`. Dočasný
+  soubor se smaže vždy.
+- Kontrola (B03). Neprošla -> `422`, nic se neuloží, do historie nic (FR-16).
+- SVC-02: u nového prototypu založení `AKTIVNI` (souběh na stejnou subdoménu skončí chybou S3
+  díky unikátnímu indexu), zvýšení `lastVersionNumber` (nikdy se nesnižuje), zápis souborů proudem
+  z archivu do `<id>/v<n>/`, kontrola skutečně rozbalených bajtů proti limitu, záznam `Version`,
+  zapamatování předchozí aktuální verze, nastavení nové jako aktuální.
+- SVC-05: `GET https://<sub>.<doména>/`, případně přes `AVAILABILITY_CHECK_BASE_URL` s hlavičkou Host.
+  Projde při 200 a těle shodném s `index.html` nové verze. Timeout z konfigurace.
+- Selhání zápisu = neúspěšný test bez volání SVC-05 (T5 SVC-02).
+- SVC-06 podle tabulky akcí, maže jen zapsané klíče; selhání obnovení se zaloguje a připíše k chybě.
+  Pak historie `NEUSPECH` a SVC-07 e-mail autorovi (e-mail ze session).
+- Úspěch: SVC-08 historie `USPECH` (selhání = varování v odpovědi, notifikace i tak), SVC-09 Slack.
+- `DeployResult.steps` s názvy úloh BPMN v pořadí, jak proběhly.
+- `simulate`: `NEDOSTUPNOST` (obsluha subdomény vrací 500 po dobu požadavku), `CHYBA_ZAPISU`
+  (adaptér úložiště selže). Jen při `DEMO_FAULTS=true`, jinak `400`.
+
+## Akceptační kritéria ticketu
+
+AK-02, 03 až 10 a 29 přes HTTP (nic v DB, v úložišti ani v historii), 11, 12 (další verze dostane
+číslo 4, do Slacku nic), 13 (subdoménu lze hned znovu použít), 17, 27, 28, 30 (`400` na API).
+
+## Testy (píšou se první)
+
+Integrační přes HTTP s přihlášeným uživatelem, skutečným testem dostupnosti proti testovací instanci
+aplikace, Mailpitem a stubem Slacku. U každého neúspěchu ověřit stav DB, bucketu, historie, e-mailu
+a Slacku.
+
+## Pasti a poznámky
+
+- 1 GB archiv se nesmí načíst do paměti ani rozbalit na disk.
+- Selhání SVC-06 nesmí skončit 500 bez záznamu: zalogovat, zapsat do historie, poslat e-mail.

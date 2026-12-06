@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" id="Definitions_triaz" name="Triáž požadavku na prototyp" namespace="http://camunda.org/schema/1.0/dmn" exporter="Camunda Modeler" exporterVersion="5.0.0">
+  <decision id="Decision_triaz" name="Triáž požadavku">
+    <description>Nasazování prototypů přes portál (TO-BE). Autoři: Jan Rožek, Teodor Rafael Šejnoha.</description>
+    <decisionTable id="DecisionTable_triaz" hitPolicy="UNIQUE">
+      <input id="Input_typ" label="Typ požadavku">
+        <inputExpression id="InputExpression_typ" typeRef="string">
+          <text>typPozadavku</text>
+        </inputExpression>
+        <inputValues id="UnaryTests_typ">
+          <text>"Nový prototyp","Nová verze","Návrat na předchozí verzi","Smazání prototypu"</text>
+        </inputValues>
+      </input>
+      <output id="Output_schvaleni" label="Schválení obchodem předem" name="schvaleniObchodem" typeRef="boolean" />
+      <output id="Output_notifikace" label="Notifikace do Slacku" name="notifikaceSlack" typeRef="boolean" />
+      <rule id="Rule_novy">
+        <description>Obchod rozhoduje o nasazení a určuje subdoménu.</description>
+        <inputEntry id="In_novy"><text>"Nový prototyp"</text></inputEntry>
+        <outputEntry id="Out_novy_s"><text>true</text></outputEntry>
+        <outputEntry id="Out_novy_n"><text>true</text></outputEntry>
+      </rule>
+      <rule id="Rule_verze">
+        <description>Úprava schváleného prototypu, obchod se jen dozví.</description>
+        <inputEntry id="In_verze"><text>"Nová verze"</text></inputEntry>
+        <outputEntry id="Out_verze_s"><text>false</text></outputEntry>
+        <outputEntry id="Out_verze_n"><text>true</text></outputEntry>
+      </rule>
+      <rule id="Rule_navrat">
+        <description>Vrací už jednou nasazený stav.</description>
+        <inputEntry id="In_navrat"><text>"Návrat na předchozí verzi"</text></inputEntry>
+        <outputEntry id="Out_navrat_s"><text>false</text></outputEntry>
+        <outputEntry id="Out_navrat_n"><text>true</text></outputEntry>
+      </rule>
+      <rule id="Rule_smazani">
+        <description>Prototyp může být ještě rozjednaný s klientem.</description>
+        <inputEntry id="In_smazani"><text>"Smazání prototypu"</text></inputEntry>
+        <outputEntry id="Out_smazani_s"><text>true</text></outputEntry>
+        <outputEntry id="Out_smazani_n"><text>true</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="DMNDiagram_triaz">
+      <dmndi:DMNShape id="DMNShape_triaz" dmnElementRef="Decision_triaz">
+        <dc:Bounds height="80" width="180" x="160" y="100" />
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

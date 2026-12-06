@@ -1,0 +1,20 @@
+# B08 Návrat na verzi (SVC-03)
+
+**Zadání:** UC-03, FR-11, FR-13 až FR-16, FR-18, NFR-06, SVC-03, SVC-05 až SVC-09; AK-14, AK-22
+**Závisí na:** B07
+
+## Rozsah
+
+`POST /api/prototypes/:id/current-version`. Změna ukazatele bez kopírování souborů, test dostupnosti,
+obnova původní aktuální verze při neúspěchu, historie `NAVRAT_VERZE`, e-mail při neúspěchu, Slack
+při úspěchu s odkazem, číslem a popisem vybrané verze a autorem. Verze už aktuální `409`,
+neexistující `404`. `simulate`: `NEDOSTUPNOST`, `CHYBA_ZAPISU` (selhání změny ukazatele).
+
+## Akceptační kritéria ticketu
+
+AK-14 (API část), AK-22, `409` a `404`, žádná verze nevznikne ani nezanikne, soubory všech verzí
+v úložišti zůstanou.
+
+## Testy (píšou se první)
+
+Integrační přes HTTP, nastavení tří verzí přes endpointy z B07.

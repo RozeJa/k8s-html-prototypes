@@ -1,0 +1,32 @@
+# D01 Image, docker compose s aplikací, manifesty a runbook
+
+**Zadání:** NFR-02, NFR-07, AK-23, AK-25, `docs/plan.md` (Nasazení)
+**Závisí na:** B09, F05
+
+## Rozsah
+
+- `Dockerfile` multi-stage: build FE a BE, jeden runtime image (Node LTS), běží jako ne-root,
+  při startu `prisma migrate deploy`.
+- `docker compose --profile app`: celá aplikace v kontejneru proti lokálním službám, přihlášení přes
+  Keycloak funguje na `http://portal.proto.localhost:3000` (issuer stejný pro prohlížeč i aplikaci).
+- `deploy/k8s/`: Namespace, ConfigMap, `secret.example.yaml` jen s klíči, ServiceAccount
+  s `automountServiceAccountToken: false` a bez RBAC, Deployment (1 replika, sondy na `/healthz`,
+  zdroje, `emptyDir` pro `TMP_DIR` s limitem, `readOnlyRootFilesystem`), Service, HTTPRoute na Gateway
+  `web` v `envoy-gateway-system` s hostname `*.<doména>` a timeoutem požadavku pro 1 GB upload.
+  Doména se mění na jednom zdokumentovaném místě.
+- `deploy/RUNBOOK.md`: sestavení, `docker save` a `ctr -n k8s.io images import` na workery, tag podle
+  commitu; co musí existovat mimo cluster (DB a uživatel, bucket a klíč v Garage, realm `prototypy` z
+  `deploy/keycloak/realm-prototypy.json` bez účtů, redirect URI a secret klienta,
+  heslo aplikace Gmailu, Slack webhook); `kubectl create secret` ze souboru mimo repo; apply; ověření
+  AK-25 (`kubectl auth can-i --list --as=system:serviceaccount:<ns>:<sa>`); smoke test. Upozornění
+  na timeouty a velikost těla v NPM pro 1 GB upload.
+
+## Mimo rozsah
+
+Jakýkoli zásah do infrastruktury. Nic se neaplikuje, jen se připraví a ověří lokálně.
+
+## Akceptační kritéria ticketu
+
+1. `docker compose --profile app up` rozjede appku, přihlášení přes Keycloak a UC-01 projde v prohlížeči.
+2. AK-23 v kontejneru: `test` přidaný do `RESERVED_SUBDOMAINS` a restart, subdoména odmítnuta S2.
+3. Manifesty projdou `kubectl apply --dry-run=client` (kubectl v dockeru) a nemají tajemství.
