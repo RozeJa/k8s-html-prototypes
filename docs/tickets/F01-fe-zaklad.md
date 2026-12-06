@@ -33,3 +33,8 @@ nebude vypadat jako generická AI aplikace: téma MUI musí přepsat výchozí v
 ## Testy (píšou se první)
 
 Komponentové: lišta a uživatel, přesměrování při 401, odhlášení, klient a hlavička, formátovací funkce.
+
+- Kolo 1: VRACENO. Blokující: chybějící routa `*` a errorElement, zamrzající multipart handler MSW.
+- Kolo 2: SCHVALENO. Nevyřešená doporučení: `/prototypy` bez lomítka ukáže 404 bez aktivní záložky;
+  `mockServiceWorker.js` se kopíruje do `dist/` (neregistruje se, řešit případně v D01); průběh
+  nahrávání nejde testovat přes MSW (zapsáno v decisions-log).
