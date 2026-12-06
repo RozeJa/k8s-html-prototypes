@@ -25,3 +25,19 @@ describe('nadpis chyb kontroly', () => {
     expect(screen.getByRole('heading', { name: `Kontrola neprošla: ${text}` })).toBeInTheDocument();
   });
 });
+
+describe('nadpis chyb kontroly s tisíci', () => {
+  it.each([
+    [1000, '1\u00A0000 chyb'],
+    [19_999, '19\u00A0999 chyb'],
+  ])('total %i dělí tisíce nezlomitelnou mezerou jako souhrn z backendu', (total, text) => {
+    render(
+      <AppProviders queryClient={new QueryClient()}>
+        <CheckErrorList errors={[error, error]} total={total} />
+      </AppProviders>,
+    );
+
+    // Přístupné jméno i `toHaveTextContent` mění U+00A0 na mezeru, proto surový text.
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(`Kontrola neprošla: ${text}`);
+  });
+});

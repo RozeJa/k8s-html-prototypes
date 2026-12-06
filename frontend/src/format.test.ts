@@ -56,4 +56,21 @@ describe('plural', () => {
     expect(plural(1, 'neúspěšná', 'neúspěšné', 'neúspěšných')).toBe('1 neúspěšná');
     expect(plural(0, 'neúspěšná', 'neúspěšné', 'neúspěšných')).toBe('0 neúspěšných');
   });
+
+  // Stejně jako souhrn chyb z backendu (`Intl.NumberFormat('cs-CZ')`): tisíce dělí U+00A0.
+  it.each([
+    [1000, '1\u00A0000 změn'],
+    [1002, '1\u00A0002 změn'],
+    [19_999, '19\u00A0999 změn'],
+    [1_234_567, '1\u00A0234\u00A0567 změn'],
+  ])('%i má oddělovač tisíců', (n, expected) => {
+    expect(changes(n)).toBe(expected);
+  });
+
+  it.each([
+    [999, '999 změn'],
+    [151, '151 změn'],
+  ])('%i pod tisíc zůstane bez oddělovače', (n, expected) => {
+    expect(changes(n)).toBe(expected);
+  });
 });

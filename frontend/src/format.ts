@@ -8,6 +8,9 @@ const dateTime = new Intl.DateTimeFormat('cs-CZ', {
 
 const number = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1, useGrouping: false });
 
+// Počty dělí tisíce U+00A0 stejně jako souhrn chyb z backendu, velikosti souboru ne.
+const countFormat = new Intl.NumberFormat('cs-CZ');
+
 const pluralRules = new Intl.PluralRules('cs-CZ');
 
 const sizeUnits = ['B', 'kB', 'MB', 'GB'];
@@ -30,11 +33,11 @@ export function formatSize(bytes: number): string {
   return `${number.format(value)} ${sizeUnits[unit]}`;
 }
 
-/** Počet s českým tvarem: `plural(4, 'změna', 'změny', 'změn')` -> `4 změny`. */
+/** Počet s českým tvarem: `plural(4, 'změna', 'změny', 'změn')` -> `4 změny`, `1 000 změn`. */
 export function plural(count: number, one: string, few: string, many: string): string {
   const category = pluralRules.select(count);
   const word = category === 'one' ? one : category === 'few' ? few : many;
-  return `${count} ${word}`;
+  return `${countFormat.format(count)} ${word}`;
 }
 
 /** Milisekundy na `m:ss`, např. `1:05`. */
