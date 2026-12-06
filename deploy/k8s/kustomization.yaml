@@ -1,0 +1,30 @@
+# kubectl apply -k deploy/k8s, see deploy/RUNBOOK.md. The Secret is created separately and is not here,
+# so an apply never overwrites it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - httproute.yaml
+images:
+  - name: prototypy-portal
+    # The commit the image was built from, `git rev-parse --short HEAD`.
+    newTag: REPLACE_WITH_COMMIT
+# The domain is set once, in configmap.yaml (PROTOTYPE_DOMAIN); the route takes it from there.
+replacements:
+  - source:
+      kind: ConfigMap
+      name: portal
+      fieldPath: data.PROTOTYPE_DOMAIN
+    targets:
+      - select:
+          kind: HTTPRoute
+          name: portal
+        fieldPaths:
+          - spec.hostnames.0
+        options:
+          delimiter: '*.'
+          index: 1

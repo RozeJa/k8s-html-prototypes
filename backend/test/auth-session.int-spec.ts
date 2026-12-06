@@ -4,6 +4,7 @@ import {
   createTestApp,
   findSetCookie,
   isCleared,
+  keycloakLogin,
   locationOf,
   portalHost,
   SECURE_SESSION_COOKIE,
@@ -246,6 +247,31 @@ describe('B02: session a dev-login', () => {
 
       expect(findSetCookie(res, SESSION_COOKIE)).toBeUndefined();
       await agent.get('/api/me').expect(200);
+    });
+  });
+
+  describe('D01 (review B02a): cookie přihlášení drží nejvýš 3 rozpracovaná přihlášení', () => {
+    it('čtvrté přihlášení vytlačí nejstarší, nejstarší ze zbylých tří jde dokončit', async () => {
+      // Host and port of the redirect URI registered in the local Keycloak.
+      const agent = request.agent(t.url).host('portal.proto.localhost:3000');
+      const authUrls: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        const res = await agent.get('/auth/login').redirects(0).expect(302);
+        authUrls.push(locationOf(res));
+      }
+      const finish = async (authUrl: string) => {
+        const callback = await keycloakLogin(authUrl, 'jnovak');
+        return agent.get(`${callback.pathname}${callback.search}`).redirects(0);
+      };
+
+      const oldest = await finish(authUrls[0]);
+      expect(oldest.status).toBe(400);
+      expect(findSetCookie(oldest, SESSION_COOKIE)).toBeUndefined();
+
+      const kept = await finish(authUrls[1]);
+      expect(kept.status).toBe(302);
+      expect(findSetCookie(kept, SESSION_COOKIE)?.value).toBeTruthy();
+      expect((await agent.get('/api/me').expect(200)).body).toEqual(testUsers.jnovak);
     });
   });
 });

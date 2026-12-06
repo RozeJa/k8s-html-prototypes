@@ -204,3 +204,126 @@ v B07 a B08, testy B06 ověřují jen, že předaný odkaz v e-mailu je.
 **Odůvodnění:** zprávu čte obchod, jméno je pro něj srozumitelnější než login.
 **Dopad, když neplatí:** B07 až B09 předají login nebo obojí, `SlackNotifier` se nemění.
 **Odpověď:** (doplní se)
+
+## Q-B07-1 B07 Jaké pravidlo nese souhrnná chyba „… a dalších N chyb.“?
+**Předpoklad:** pravidlo, kterého je mezi vynechanými chybami nejvíc, při shodě dřívější v pořadí
+K1-K6. Text má tvary podle čísla („další 1 chyba“, „další 2 chyby“, „dalších 5 chyb“).
+**Odůvodnění:** ticket říká „rule toho druhu, který převažuje“ a uvádí text jen pro množné číslo;
+souhrn popisuje vynechané chyby, ne zobrazené. Tvary jako v celém UI (F01 `plural`).
+**Dopad, když neplatí:** úprava výběru pravidla v `ArchiveChecker` a testů „souhrn nese pravidlo…“
+a „19 999 jmen…“; při pevném textu úprava `it.each` s tvary.
+**Odpověď:** (doplní se)
+
+## Q-B07-2 B07 Co s polem `subdomain` u nahrání nové verze?
+**Předpoklad:** ignoruje se, nová verze subdoménu nikdy nemění (FR-04).
+**Odůvodnění:** FE pole u nové verze neposílá; odmítnutí 400 by nic nechránilo, subdoména se stejně
+bere z prototypu.
+**Dopad, když neplatí:** test „FR-04: nová verze subdoménu nemění…“ by čekal 400.
+**Odpověď:** (doplní se)
+
+## Q-B07-3 B07 Má selhání Slacku přidat varování do `warnings`?
+**Předpoklad:** ne, jen krok „Odeslat notifikaci do Slacku“ se stavem `CHYBA` a důvodem v `detail`.
+`warnings` zatím nese jen chybějící záznam v historii (SVC-08).
+**Odůvodnění:** `api.md` uvádí varování jen pro SVC-08, SVC-09 říká jen „zaloguje se“; FE kroky
+zobrazuje. Testy B07 `warnings` při selhání Slacku neověřují.
+**Dopad, když neplatí:** implementace přidá varování, FE ho ukáže beze změny.
+**Odpověď:** (doplní se)
+
+## Q-B09-1 B09 Je `url` v neúspěšném smazání `null`?
+**Předpoklad:** ne, při `NEUSPECH` nese `url` adresu prototypu, `null` je jen u úspěšného smazání.
+**Odůvodnění:** `api.md` u `url` píše „null u smazání“, ale prototyp po neúspěchu dál existuje a je
+dostupný; fixture FE `deleteFailed` adresu má.
+**Dopad, když neplatí:** test „AK-26: CHYBA_MAZANI vrátí 200 NEUSPECH…“ by čekal `url: null` a FE
+fixture by se upravila.
+**Odpověď:** (doplní se)
+
+## Q-B09-2 B09 Co vrátí nová verze nahraná souběžně se smazáním?
+**Předpoklad:** smazání vždy projde a po něm v úložišti nic nezůstane; nová verze skončí `200`
+(proběhla celá před smazáním, nebo neúspěchem po něm) nebo `404` (prototyp už je smazaný).
+**Odůvodnění:** zadání souběh neřeší; podstatné je, aby smazaný prototyp neměl soubory v úložišti
+(FR-12) a smazání neselhalo kvůli nahrávání.
+**Dopad, když neplatí:** úprava testů v části „souběh smazání s jinou změnou téhož prototypu“.
+**Odpověď:** (doplní se)
+
+## Q-B08-1 B08 Co se dvěma současnými návraty téhož prototypu na různé verze?
+**Předpoklad:** návraty téhož prototypu se řadí za sebe, oba skončí `200 USPECH` a aktuální je ta
+verze, jejíž návrat doběhl později.
+**Odůvodnění:** nasazení je synchronní (T5 kap. 6), počkat je pro uživatele nejméně překvapivé.
+Bez řazení vidí první návrat v testu dostupnosti verzi druhého, skončí `NEUSPECH` a SVC-06 vrátí
+ukazatel na verzi, která už aktuální nebyla. `409` je v kontraktu jen pro „verze už je aktuální“.
+**Dopad, když neplatí:** druhý souběžný návrat by dostal `409` s hláškou o probíhající změně, test
+„současné návraty na verzi 1 a 2“ by připustil `[200, 409]`.
+**Odpověď:** (doplní se)
+
+## Q-B07-4 B07 Smaže se záznam neúspěšné verze, i když se nepodaří smazat její soubory?
+**Předpoklad:** ano. SVC-06 nejdřív vrátí aktuální verzi (u nového prototypu nastaví `SMAZANY`),
+pak smaže záznam `Version` a nakonec zapsané soubory. Když mazání souborů selže, soubory zůstanou
+pod `<id>/v<n>/` bez záznamu, chyba je v historii a v logu a stav opraví správce.
+**Odůvodnění:** uživatel nesmí v detailu vidět verzi, která neprošla testem, a nabízet se k návratu
+(B08). Soubory bez záznamu nikdo neobsluhuje, smazání prototypu (SVC-04) je odstraní s celým prefixem.
+**Dopad, když neplatí:** prohodit pořadí v `DeployService.restoreUpload`, záznam by zůstal jako stopa
+po zbylých souborech.
+**Odpověď:** (doplní se)
+
+## Q-B08-2 B08 Smí změna prototypu čekat na zámek bez omezení?
+**Předpoklad:** ano. Změna téhož prototypu čeká, dokud předchozí neskončí, i když ta trvá minuty
+(nahrání velkého archivu, timeouty notifikací); požadavek se nezruší ani nevrátí `409`.
+**Odůvodnění:** nasazení je synchronní (T5 kap. 6), souběžné změny téhož prototypu jsou výjimečné
+a Q-B08-1 chce, aby obě doběhly. Trvání držitele zámku omezují timeouty S3, testu dostupnosti
+a notifikací, zámek drží vlastní spojení mimo pool Prisma.
+**Dopad, když neplatí:** `PrototypeLock` by použil `pg_try_advisory_lock` s opakováním do limitu
+a po něm vrátil `409` s hláškou o probíhající změně.
+**Odpověď:** (doplní se)
+
+## Q-D01-1 D01 Jaká je produkční doména prototypů?
+**Předpoklad:** `proto.rozekja.cz`, portál `portal.proto.rozekja.cz`.
+**Odůvodnění:** wildcard `*` u WEDOS ji pokryje bez změny DNS. Přímo `*.rozekja.cz` nejde: route by
+převzala jména ostatních služeb na Gateway a prototyp by mohl obsadit např. `vault`.
+**Dopad, když neplatí:** změnit `PROTOTYPE_DOMAIN` v `deploy/k8s/configmap.yaml`, proxy host
+a wildcard certifikát v NPM a redirect URI v Keycloaku (runbook kap. 0).
+**Odpověď:** (doplní se)
+
+## Q-D01-2 D01 Kde poběží Keycloak?
+**Předpoklad:** zatím neběží (`ski-net`), v ConfigMap je zástupná adresa
+`https://keycloak.rozekja.cz/realms/prototypy` s TODO, runbook kap. 2.3 popisuje, co v něm nastavit.
+**Odůvodnění:** fakta o homelabu se nevymýšlejí.
+**Dopad, když neplatí:** jen jiná hodnota `OIDC_ISSUER`; musí být dosažitelná stejnou URL z prohlížeče
+i z podu.
+**Odpověď:** (doplní se)
+
+## Q-D01-3 D01 Mají prototypy v NPM access list?
+**Předpoklad:** ne, proxy host `*.proto.rozekja.cz` bez access listu.
+**Odůvodnění:** FR-09: prototypy jsou veřejné bez přihlášení, zákazník je otevírá zvenku; portál chrání
+přihlášení přes Keycloak. `jen-doma` by zákazníky zablokoval.
+**Dopad, když neplatí:** s `jen-doma` projde jen síť bytu, test dostupnosti z podu dál (hairpin
+z veřejné adresy bytu).
+**Odpověď:** (doplní se)
+
+## Q-D01-4 D01 Má být na homelabu zapnutá simulace chyb?
+**Předpoklad:** `DEMO_FAULTS=false` v `deploy/k8s/configmap.yaml`.
+**Odůvodnění:** `.env.example` ji označuje jen pro předvedení, AK-12, 13, 22, 26, 27 se ověřují
+lokálně (Q01, P01).
+**Dopad, když neplatí:** přepnout na `true` a restartovat pod (runbook, postup jako AK-23).
+**Odpověď:** (doplní se)
+
+## Q-B07-5 B07 Má SVC-06 smazat novou verzi, i když se nepodařilo vrátit ukazatel?
+**Předpoklad:** ne. Když se nepodaří vrátit předchozí verzi jako aktuální (nová verze) nebo nastavit
+`SMAZANY` (nový prototyp), zůstane nová verze aktuální i se záznamem a soubory; odpověď to řekne
+(`currentVersionNumber` = nová verze, `url` vyplněná), chyba obnovení je v historii, logu i e-mailu.
+Ostatní kroky obnovení se zkusí všechny, i když některý selže.
+**Odůvodnění:** smazání záznamu aktuální verze vyprázdní ukazatel (`onDelete: SetNull`) a smazání
+souborů nechá subdoménu vracet 404. Obsluhovat celou verzi, která neprošla testem, je menší škoda
+než neobsluhovat nic; SVC-06 říká „Stav opraví správce“.
+**Dopad, když neplatí:** v `DeployService.restoreUpload` mazat záznam a soubory i při `newServed`
+a výsledek pak hlásit `currentVersionNumber: null`, `url: null`.
+**Odpověď:** (doplní se)
+
+## Q-D01-5 D01a Jak získat wildcard certifikát pro `*.proto.rozekja.cz`?
+**Předpoklad:** ručně přes DNS challenge (certbot `--manual`, TXT záznam v administraci WEDOS)
+a nahrát do NPM jako Custom certificate; obnova ručně po 90 dnech.
+**Odůvodnění:** wildcard jde jen přes DNS challenge, plugin WEDOS v NPM 2.17.1 není ověřený a WAPI
+chce povolenou IP klienta. Na dobu předmětu stačí jedna až dvě ruční obnovy a nepřibude účet
+u dalšího DNS providera.
+**Dopad, když neplatí:** delegovat `proto.rozekja.cz` (NS u WEDOS) k providerovi, kterého NPM umí
+(runbook kap. 2.6, cesta 2), nebo použít plugin WEDOS, pokud v NPM je a s WAPI funguje.
+**Odpověď:** (doplní se)

@@ -46,3 +46,20 @@ přes veřejnou adresu, takže při více replikách by NEDOSTUPNOST trefila jin
   čtení vyřadí obsluhu prototypů i nasazení, z aplikace se to plně opravit nedá).
 - Runbook: ověřit `db_engine` Garage na homelabu (LMDB omezuje klíč na 511 B, viz B07).
 - ConfigMap: `SERVING_IDLE_TIMEOUT_MS` (B04a) a ostatní nové proměnné z `.env.example`.
+
+## Odchylka od AK 3
+
+`kubectl apply --dry-run=client` bez API serveru neprojde (kubectl i tak čte discovery). Lokální
+apiserver je mimo pravidla projektu a schéma přes kubeconform se neověřovalo (stažení cizího image
+nepovoleno). Ověřeno jen `kubectl kustomize`; `--dry-run=server` proti `k8s-unstable` spustí Jan
+podle runbooku před prvním apply.
+
+## Review
+
+- Kolo 1: SCHVALENO. Doporučení řeší doladění D01a (po opravě B07, která mění main.ts a .env.example):
+  kopírování manifestů na CP při aktualizaci (rsync, jedno místo pro úpravy), label
+  `pod-security.kubernetes.io/warn`, šetrné ukončení na SIGTERM (`enableShutdownHooks`,
+  `terminationGracePeriodSeconds`, runbook: nerestartovat během nasazení), `ephemeral-storage` a
+  souběžná nahrání vs. `sizeLimit`, `io.cri-containerd.pinned` po importu, `ssh -i`, heslo uživatele
+  v Keycloaku, postup při selhané migraci (P3009), image bez npm/corepack/yarn a cache vrstvy migrací,
+  `**/.env*` v .dockerignore, `NO_COLOR=1`, náhrada za WEDOS plugin, ConfigMap `UPLOAD_REQUEST_TIMEOUT_MS`.

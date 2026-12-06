@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portal
+  namespace: prototypy
+spec:
+  # Exactly one: a simulated outage (DEMO_FAULTS) lives in the memory of one process, and the
+  # availability check goes through the public address, so with more pods it would hit another one.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: portal
+  template:
+    metadata:
+      labels:
+        app: portal
+    spec:
+      serviceAccountName: portal
+      automountServiceAccountToken: false
+      # On SIGTERM the app stops taking requests and lets running ones finish (a deploy, a rollback).
+      # A whole 1 GB deploy takes longer, so the runbook says not to restart while one runs.
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: portal
+          # The tag is set in kustomization.yaml. There is no registry, the image is imported on the
+          # workers; a node without it says ErrImageNeverPull instead of trying Docker Hub.
+          image: prototypy-portal
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: portal
+            - secretRef:
+                name: portal
+          lifecycle:
+            # Keeps serving until the gateway drops the endpoint, or requests in between get refused.
+            preStop:
+              sleep:
+                seconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          # The container runs `prisma migrate deploy` before it listens.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+              # The tmp volume counts here. Requested in full, so the node keeps the room for it and
+              # under disk pressure the kubelet evicts others first.
+              ephemeral-storage: 3Gi
+            limits:
+              memory: 512Mi
+              # Logs on top of the tmp volume; the root filesystem is read-only.
+              ephemeral-storage: 4Gi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # Uploaded archives for the time of their request, up to MAX_ARCHIVE_BYTES + 1 each.
+        # Over the limit the kubelet evicts the pod with every request in it; two 1 GB uploads fit.
+        - name: tmp
+          emptyDir:
+            sizeLimit: 3Gi

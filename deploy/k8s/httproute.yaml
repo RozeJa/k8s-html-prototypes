@@ -1,0 +1,20 @@
+# The portal and every prototype: one route for the whole domain, the app picks by the Host header.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: portal
+  namespace: prototypy
+spec:
+  parentRefs:
+    - name: web
+      namespace: envoy-gateway-system
+  hostnames:
+    # Filled from PROTOTYPE_DOMAIN by kustomization.yaml.
+    - '*.PROTOTYPE_DOMAIN'
+  rules:
+    - backendRefs:
+        - name: portal
+          port: 80
+      timeouts:
+        # A deploy is one synchronous request: a 1 GB upload, unpacking to S3, the availability check.
+        request: 1h

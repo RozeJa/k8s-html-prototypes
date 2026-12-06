@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+backend/src/generated
+.git
+.claude
+**/.env*
+!**/.env.example
+docs
+deploy
+docker
+*.log

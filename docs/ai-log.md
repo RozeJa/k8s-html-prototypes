@@ -405,3 +405,131 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
 - 530/530. Nová proměnná `SERVING_IDLE_TIMEOUT_MS` (limit nečinnosti, ne celkový čas: test s pomalým
   čtenářem hlídá, že pozastavené stahování projde). Čtecí klient S3 bez opakování. Agent sám opravil
   tvrzení v decisions-log, které review vyvrátilo. Mutační zkouška 7/7. Bez dalšího review.
+
+## 2026-12-06 B07 TESTY hotovo; B07 IMPLEMENTACE, B08 a B09 TESTY
+
+- **Výsledek B07 TESTY:** 88 červených (nahrání, převzaté nálezy B03, historie). Test dostupnosti
+  přes HTTP stub, selhání zápisu historie (SVC-08) vyvolané triggerem v DB, ověřený úklid dočasného
+  souboru. Agent opravil úklid testovacího bucketu (klíč se zakázaným znakem by rozbil celý běh).
+  Navrhl rozhraní DeployService pro B08 a B09. Otázky Q-B07-1 až 3 čekají na Jana.
+- **Rozhodnutí hlavního agenta:** testy B08 a B09 se píšou souběžně s implementací B07 proti
+  navrženému rozhraní (jen nové soubory), aby se zkrátila kritická cesta.
+
+## 2026-12-06 B09 TESTY hotovo
+
+- **Výsledek:** 35 testů, 33 červených (chybí route), 2 pojistky. Prototyp s 1203 objekty, souběh
+  smazání a nové verze přes zdržení skutečného StorageService.
+- **Odmítnutý pokyn hlavního agenta:** prompt požadoval „e-mail při neúspěchu“ smazání. Subagent to
+  nepřevzal, protože ticket, UC-04 4a i AK-26 e-mail u smazání nepředepisují (SVC-07 následuje jen po
+  SVC-06). Hlavní agent ověřil v T5 a souhlasí: chyba byla v promptu.
+- Implementace B09 počká na DeployService z B07. Otázky Q-B09-1, Q-B09-2 čekají na Jana.
+
+## 2026-12-06 B08 TESTY hotovo
+
+- **Výsledek:** 49 testů, příprava jde přes endpointy B07, proto zatím padají všechny na přípravě.
+  Agent důvod pádu ověřil dočasnou přípravou přes seed a vrátil ji: 47 padá na chybějící route,
+  2 pojistky (401, 403) procházejí. Otázka Q-B08-1 (souběžné návraty na různé verze) čeká na Jana.
+- Implementace B08 počká na DeployService z B07.
+
+## 2026-12-06 D01 IMPLEMENTACE (dřív, než plán předepisuje)
+
+- **Rozhodnutí hlavního agenta:** D01 závisí podle plánu na B09, ale Dockerfile, manifesty a runbook
+  na logice nasazení nezávisí. Spuštěno souběžně s B07, seznam proměnných se dorovná po B09.
+- **Prompt:** infrastruktura Jana jen ke čtení (konvence Gateway a NPM), nic neaplikovat; ověření
+  `kubectl apply --dry-run=client` přes kubectl v dockeru bez přístupu ke clusteru.
+
+## 2026-12-06 B07 IMPLEMENTACE hotovo; review B07 a implementace B08 souběžně
+
+- **Výsledek:** 627/707, červené jen testy B08 a B09 ve fázi TESTY. Jeden test opraven se
+  zdůvodněním (mez velikosti JSON nepočítala s escapováním řídicích znaků na 6 znaků). Ruční ověření:
+  skutečný ZIP, obsluha přes Host, NEDOSTUPNOST s e-mailem v Mailpitu.
+- Agent upozornil, že souběžná nahrání verzí téhož prototypu se neřadí. **Rozhodnutí hlavního
+  agenta:** zámek změn prototypu zavede B08 (potřebuje ho kvůli Q-B08-1) pro všechny akce, s testem
+  na souběh nahrání. Review B07 běží souběžně a o zámku ví.
+
+## 2026-12-06 B08 IMPLEMENTACE hotovo; B09 IMPLEMENTACE a review B08
+
+- **Výsledek:** 675/708, červené jen B09. Nový test souběhu dvou nahrání verzí před zámkem spadl
+  (SVC-06 vrátil ukazatel na v2, ačkoli v4 prošla), po zámku prošel. Zámek je advisory lock Postgresu
+  na samostatném spojení; agent zdůvodnil, proč ne zámek v paměti, řádkový zámek ani zámek v transakci
+  Prisma. Otázka Q-B08-2 (čekání na zámek bez limitu) čeká na Jana.
+
+## 2026-12-06 D01 IMPLEMENTACE hotovo
+
+- Image 779 MB, běží jako 1000:1000 s read-only root FS, `tini` jako PID 1, migrace při startu.
+  Compose profil `app` ověřen Playwrightem přes Keycloak včetně UC-01; AK-23 v kontejneru.
+- Agent vyřešil rozdíl issueru (Keycloak na `localhost:8080` z prohlížeče, ale ne z kontejneru)
+  pomocným kontejnerem, který sdílí síť aplikace.
+- **Neověřeno:** `kubectl apply --dry-run=client` bez clusteru nefunguje; kontrolu přes kubeconform
+  oprávnění zamítlo a agent ji neobcházel. Hlavní agent to přijal jako odchylku od AK 3 (Jan spustí
+  `--dry-run=server` podle runbooku). Otázky Q-D01-1 až 4 čekají na Jana.
+
+## 2026-12-06 B09 IMPLEMENTACE hotovo; review B09 a D01
+
+- **Výsledek:** celá integrační sada 708/708, testy beze změny. Hlavní agent upřesnil v api.md
+  `DeployResult.url` podle Q-B09-1 (jen text kontraktu, kód se nemění).
+
+## 2026-12-06 B07 review kolo 1: VRACENO
+
+- **Nález blokující 1 (reviewer, v Chromiu i Firefoxu):** limit 100 chyb změnil tvar odpovědi 422, ale
+  api.md zůstal beze změny a FE počítá položky pole: 151 chyb ukáže jako „101 chyb“. Testy BE i FE
+  každý zvlášť prošly, nesoulad je vidět jen proklikem přes celý stack.
+- **Nález blokující 2:** bez zámku z B08 dvě souběžná nahrání verzí rozbijí stav (A vidí obsah B,
+  obnova A přepíše B, v DB zůstane neúspěšná verze). Na stromu se zámkem B08 ověřeno jako opravené.
+- **Rozhodnutí hlavního agenta:** odpověď 422 dostane pole `total` (FE nemusí parsovat text souhrnu),
+  oprava BE a FE souběžně; commity B07 a B08 půjdou hned po sobě. Dále timeout HTTP serveru pro 1 GB
+  upload, rozlišení chyby úložiště a DB v historii, úplná obnova při selhání SVC-06.
+
+## 2026-12-06 D01 review: SCHVALENO
+
+- První proklik celé aplikace v kontejneru (UC-01 až UC-04 přes Keycloak), produkční režim ověřen
+  v kontejneru se stejnými omezeními jako pod (`__Host-` cookie, https redirect_uri). Reviewer srovnal
+  manifesty s konvencemi ski-net a našel 11 doporučení, hlavně do runbooku.
+- **Pozor (zaznamenáno pro Jana):** reviewer při úklidu svých testovacích dat v lokální dev DB dočasně
+  vypnul trigger `HistoryEntry_append_only` a smazal své záznamy historie, pak trigger zapnul. Šlo jen
+  o data, která sám vytvořil, ale je to obejití pojistky; reviewer to v reportu uvedl.
+
+## 2026-12-06 B09 review: SCHVALENO
+
+- Reviewer ověřil AK-15, AK-16, AK-26 v UI proti skutečnému backendu v obou prohlížečích a stahování
+  30 MB souboru během smazání. Našel, že `DELETE` s `Content-Type: text/plain` a tělem se simulací
+  smaže prototyp naostro (tělo se ignoruje). FE to nepostihne, ale u destruktivní akce jde o past pro
+  jiné klienty API. Doladění B09a po dokončení oprav B07 a review B08.
+
+## 2026-12-06 B07 oprava FE hotova
+
+- 280/280 FE testů. FE agent upozornil na hranici 101 chyb (100 + souhrn „a další 1 chyba“ nejde od
+  běžné chyby rozlišit podle `file: null`). **Rozhodnutí hlavního agenta:** souhrn až při 2 a více
+  vynechaných chybách, posláno BE agentovi.
+
+## 2026-12-06 B08 review: SCHVALENO
+
+- Reviewer s vlastním Postgresem (max_connections=25) ukázal, že 24 souběžných návratů téhož prototypu
+  vyčerpá spojení DB a shodí i čtení a obsluhu prototypů; dále že SIGTERM během změny nechá ukazatel
+  na neotestované verzi bez záznamu v historii. Zadání odolnost neurčuje, proto jen doporučení;
+  hlavní agent je zařadil do doladění B08a.
+
+## 2026-12-06 B07 oprava BE hotova, review kolo 2; D01a
+
+- 727/727. Agent ověřil zámek B08 vypnutím v kopii (oba nové testy souběhu i test B08 padly).
+  Sám přidal rozlišení poškozeného archivu (dřív se vydával za chybu úložiště). Odchylka od zadání
+  hlavního agenta: když se nevrátí ukazatel, nová verze se nemaže (smazání by subdoménu nechalo
+  vracet 404); Q-B07-5 čeká na Jana.
+- D01a (runbook, manifesty, image) běží souběžně s review B07, soubory se nepřekrývají.
+
+## 2026-12-06 D01a doladění hotovo
+
+- Agent nad rámec review změnil `imagePullPolicy` na `Never` (bez registry by `IfNotPresent` zkoušel
+  Docker Hub); hlavní agent přijímá, plan.md uváděl `IfNotPresent`. Postup při selhané migraci (P3009)
+  ověřil lokálně na scratch DB. Smazání npm a yarn z runtime image místo neušetřilo (leží v základní
+  vrstvě), jen je skrylo. Otázka Q-D01-5 (wildcard certifikát bez pluginu WEDOS) čeká na Jana.
+- Šetrné ukončení (grace 120 s) začne platit až s B08a.
+
+## 2026-12-06 B07 review kolo 2: SCHVALENO; commity B07-B09 a D01
+
+- Reviewer ověřil hranice 101/102 chyb v UI v obou prohlížečích a odchylku Q-B07-5 posoudil jako
+  souladnou se SVC-06 („stav opraví správce“), ověřeno triggerem.
+- **Odchylka od procesu:** B07, B08 a B09 vznikaly postupně ve stejných souborech (`DeployService`,
+  `DeployController`) bez mezilehlých commitů, protože B08 a B09 se implementovaly během review B07.
+  Rozdělit je po řádcích nejde, jsou proto v jednom commitu. Ponaučení: ticket, který staví na
+  sdílené službě jiného ticketu, implementovat až po commitu té služby.

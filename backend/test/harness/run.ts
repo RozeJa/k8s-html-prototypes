@@ -40,18 +40,27 @@ export async function createRunResources(): Promise<void> {
       if (createdAt(datname) < before) await dropDatabase(db, datname);
     await db.$executeRawUnsafe(`CREATE DATABASE "${databaseName(testEnv.DATABASE_URL)}"`);
   });
-  for (const bucket of await staleTestBuckets(new Date(before))) await deleteBucket(bucket);
-  await createTestBucket();
+  try {
+    for (const bucket of await staleTestBuckets(new Date(before))) await deleteBucket(bucket);
+    await createTestBucket();
 
-  execFileSync('npx', ['prisma', 'migrate', 'deploy'], {
-    cwd: join(__dirname, '..', '..'),
-    env: { ...process.env, DATABASE_URL: testEnv.DATABASE_URL },
-    stdio: 'inherit',
-  });
+    execFileSync('npx', ['prisma', 'migrate', 'deploy'], {
+      cwd: join(__dirname, '..', '..'),
+      env: { ...process.env, DATABASE_URL: testEnv.DATABASE_URL },
+      stdio: 'inherit',
+    });
+  } catch (error) {
+    // Jest skips globalTeardown when globalSetup throws, the database would stay behind.
+    await dropRunResources().catch(() => undefined);
+    throw error;
+  }
 }
 
 export async function dropRunResources(): Promise<void> {
-  await withMaintenanceDb((db) => dropDatabase(db, databaseName(testEnv.DATABASE_URL)));
-  await deleteBucket(testBucket);
-  testS3.destroy();
+  try {
+    await withMaintenanceDb((db) => dropDatabase(db, databaseName(testEnv.DATABASE_URL)));
+    await deleteBucket(testBucket);
+  } finally {
+    testS3.destroy();
+  }
 }

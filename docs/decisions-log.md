@@ -1484,3 +1484,567 @@ po kliknutí myší by rámoval hlášku bez důvodu.
 archivu); celkový limit doby odpovědi (useknul by velké soubory na pomalé lince); u obsluhy
 opakovat jen chyby spojení (návštěvník by při výpadku S3 stejně čekal víc limitů).
 **Stav:** čeká na potvrzení
+
+## 2026-12-06 B07 Testy nasazení: chování, které zadání ani kontrakt neurčují
+**Kdo:** be-dev (testy B07)
+**Rozhodnutí:**
+- Testy: `test/deploy-new-prototype.int-spec.ts`, `test/deploy-new-version.int-spec.ts` (HTTP, přihlášený
+  uživatel, skutečný Postgres, Garage, Mailpit, test dostupnosti proti testovací aplikaci, Slack stub),
+  `test/checks-archive-b07.int-spec.ts` (převzaté nálezy B03), `test/api-read-history-b07.int-spec.ts`.
+  Harness: `test/harness/deploy.ts` (`startDeployApp`, `uploadNew`, `uploadVersion`, `FLOW`, `snapshot`,
+  `watchDir`, `startHttpStub`), `test/harness/zip-raw.ts` (ZIP s opakovanými extra poli a komentáři
+  položek). Typy `DeployResult`, `Step`, `StepName`, `Simulate` doplněné do `src/api/api.types.ts`
+  podle `api.md`.
+- Kroky v `DeployResult.steps`: úspěch = kontrola, uložení, test dostupnosti, historie, Slack.
+  Nedostupnost = kontrola, uložení, test `CHYBA`, obnovení, e-mail. Selhání zápisu = kontrola,
+  uložení `CHYBA`, obnovení, e-mail; kroku testu dostupnosti v odpovědi není (SVC-05 se nevolá).
+  Selhání obnovení = krok obnovení `CHYBA`, e-mail se pošle. Selhání Slacku = krok Slacku `CHYBA`,
+  výsledek `USPECH`. Selhání zápisu historie = krok historie `CHYBA`, `warnings` přesně
+  `['Záznam v historii se nepodařilo zapsat.']`, Slack se pošle. Každý krok `CHYBA` má neprázdný `detail`.
+- `NEUSPECH` nového prototypu: `url: null`, `currentVersionNumber: null`, `versionNumber: 1`. `NEUSPECH`
+  nové verze: `url` prototypu, `currentVersionNumber` předchozí verze, `versionNumber` neúspěšné verze
+  (jako fixtures FE). `posledni_cislo_verze` po neúspěchu zůstává zvýšené.
+- Text chyby: u nedostupnosti obsahuje `DeployResult.error` i záznam historie `HTTP <stav>` (jako
+  fixtures FE „Prototyp na subdoméně neodpověděl (HTTP 500).“), u chyby zápisu záznam historie
+  zmiňuje úložiště, uložení nebo zápis. E-mail (SVC-07) obsahuje přesně text chyby ze záznamu
+  historie. Při selhání SVC-06 obsahuje `error` i záznam historie zmínku o obnovení (`/obnov/i`)
+  a chyba se zaloguje na úrovni `error`. Hlášky pro uživatele jsou česky (AK-24, test hledá
+  diakritiku a technická slova jako `Simulated`, `ECONN`).
+- SVC-06 nové verze nejdřív vrátí aktuální verzi na předchozí a pak maže soubory: když mazání
+  selže (test registruje `FaultService` `delete`), návštěvník dál dostává předchozí verzi.
+- SVC-05 čte `availabilityCheckBaseUrl` i `availabilityTimeoutMs` z `APP_CONFIG` při každém testu,
+  ne při startu (harness adresu nastavuje až po `listen`, testy je mění za běhu). Test projde jen
+  při 200 a těle shodném s `index.html` nové verze; jiný stav, jiné tělo, timeout a chyba spojení
+  jsou nedostupnost. Veřejnou adresu v těchto testech zastupuje HTTP stub (vnější svět).
+- Validace mimo kontrolu, vždy `400 {message}` česky a nic se neuloží: popis nad 500 znaků po
+  převodu `\r\n` (hláška obsahuje „500“), chybějící soubor `archive`, neznámá hodnota `simulate`,
+  `CHYBA_MAZANI` u nahrání, jakékoli `simulate` bez `DEMO_FAULTS=true` (obě nahrání). Prázdná
+  subdoména je S1 v `422` (S1 chce 1-63 znaků). Chybějící popis se uloží jako `null`. Pole
+  `subdomain` u nové verze se ignoruje (Q-B07-2).
+- Nová verze: neexistující, smazaný prototyp i neplatné UUID = `404 {"message": "Prototyp neexistuje."}`
+  před kontrolou archivu, subdoména se nekontroluje (S3 by hlásil vlastní prototyp). Nedostupná
+  databáze při hledání prototypu = stejná `503` jako při kontrole.
+- Souběh dvou nových prototypů se stejnou subdoménou: jeden `200 USPECH`, druhý `422 {errors: [S3]}`
+  i tehdy, když kontrolou prošel a selhal až na unikátním indexu; do historie jen úspěch, v bucketu
+  jen objekty vítěze.
+- Upload: nová proměnná `TMP_DIR` (výchozí `os.tmpdir()`, implementace ji doplní do `AppConfig`,
+  `loadConfig` a `.env.example`), multer na disk s limitem `MAX_ARCHIVE_BYTES + 1`. Na požadavek
+  vznikne v `TMP_DIR` právě jeden soubor (nic se nerozbaluje na disk) a po odpovědi je adresář
+  prázdný při každém výsledku včetně 400, 401, 422 a 503 (kontroluje `afterEach`). Archiv nad limitem
+  dá K2 spolu s chybami subdomény.
+- NFR-02 (AK-25): aplikace běží s `KUBERNETES_SERVICE_HOST` a `KUBERNETES_SERVICE_PORT` na HTTP stub
+  jako v podu, po nasazení na stub nepřijde žádný požadavek.
+- Selhání SVC-08 simuluje test triggerem `BEFORE INSERT` na `HistoryEntry` ve skutečné databázi
+  běhu (po testu se smaže), ne mockem klienta.
+- `emptyTestBucket` maže klíče se zakázaným znakem po jednom (`DeleteObject`), ostatní dávkou:
+  jinak by klíč, který zapíše chybná implementace, shodil úklid všech dalších testů i globalTeardown
+  (ověřeno, Garage vrátí `MalformedXML`). Nový test v `harness.int-spec.ts`.
+**Proč:** zadání určuje tok BPMN a výsledky AK, ne tvar kroků při chybách, texty, pořadí validací
+ani mechanismus dočasného souboru; FE fixtures (F03, F04) už tvar odpovědí předpokládají.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B07 Převzaté nálezy review B03 kolo 3: limit chyb, pole 0x7075, mez klíče 400 B
+**Kdo:** be-dev (testy B07)
+**Rozhodnutí:**
+- **Limit chyb (FR-07 vs NFR-04):** odpověď 422 nese nejvýš 100 chyb v obvyklém pořadí (subdoména,
+  pak archiv podle pravidla a cesty) a za nimi jednu souhrnnou `{ rule, file: null, message }`.
+  `message` je „… a další 1 chyba.“, „… a další N chyby.“ (2-4), jinak „… a dalších N chyb.“, číslo
+  přes `Intl.NumberFormat('cs-CZ')`. `rule` je pravidlo, kterého je mezi vynechanými chybami nejvíc,
+  při shodě dřívější v pořadí K1-K6. Přesně 100 chyb = bez souhrnu. FR-07 chce všechny chyby
+  najednou, omezení je kvůli NFR-04: archiv z review (19 999 jmen s řídicím znakem) dal 69 996 chyb
+  a proces přes 1 GB RSS.
+- Kontrola sama počet omezí při sběru, desítky tisíc objektů nedrží: navrhované rozhraní
+  `ArchiveChecker.check(path, maxErrors = 100)`, nejvýš `maxErrors` chyb a souhrn; B07 volá
+  `check(path, 100 - chybySubdomény.length)`, takže souhrn počítá jen chyby archivu. Testy volají
+  `check(path)` s výchozí hodnotou a odpověď 422 přes HTTP (S1 + 150 x K4 = S1, 99 x K4, souhrn K4
+  „… a dalších 51 chyb.“).
+- Jméno položky se dekóduje jen z prvního extra pole 0x7075 (Info-ZIP Unicode Path): když jeho CRC
+  nebo verze nesedí, platí jméno z hlavičky a další pole 0x7075 se nečtou. Jiná pole před ním
+  nevadí. Implementace předá `getFileNameLowLevel` jen to první pole.
+- `MAX_KEY_BYTES` = 400 (Garage s LMDB odmítá klíč nad 511 B včetně prefixu `<uuid>/v<n>/`).
+  Zkrácená cesta v chybách: cesta nad 400 B UTF-8 se hlásí jako prvních 200 znaků a `…`, pár
+  surogátů se nerozdělí (emoji začínající na 200. pozici se vynechá celé). Rozpočet adresáře
+  `n × (46 + 400 + 2048) + 76` B, hranice včetně (přesně na rozpočtu projde, o bajt víc ne).
+- Nová hláška K2 rozpočtu adresáře: „Seznam souborů v archivu je příliš velký: jména souborů smí mít
+  nejvýš 400 bajtů a komentáře a doplňující pole položek nejvýš 2048 bajtů.“ (bod 6 review).
+- `ZipArchive.open` odmítne výjimkou se slovem `readEntryCursor`, když interní `readEntryCursor`
+  yauzl není číslo (archiv zavře). `ArchiveChecker.check` ji propustí jako chybu serveru, ne K1:
+  archiv za to nemůže, jde o nekompatibilní verzi yauzl. Test podstrčí hodnotu přes `jest.spyOn`
+  na `openPromise` skutečného modulu.
+- **Změněné testy B03** v `checks-archive.int-spec.ts` (mez 1000 B -> 400 B a limit chyb podle
+  ticketu B07, sekce „Převzato z review B03 kolo 3“): `tooLongError` hlásí „delší než 400 bajtů“;
+  „K6: cesta s 400 B UTF-8 projde, 401 B ne“, „K6: délka se měří v bajtech UTF-8“ (198 x `č`),
+  „K6: jméno delší než 400 B…“, „K6: hranice 400 B se počítá z klíče“ (klíč 400 B), „K2: položky
+  s 400 B jmény…“ a hláška rozpočtu v testu „K2: archiv se třemi položkami…“ podle nové meze;
+  „K6: tisíce jmen po 17 000 znacích“ má 2000 dlouhých jmen místo 2500 (s mezí 400 B by 2500 jmen
+  překročilo rozpočet adresáře a test by ověřoval K2) a čeká 100 chyb a souhrn „… a dalších 1 900 chyb.“.
+**Proč:** ticket B07 převzal nálezy review B03 kolo 3 jako povinné; přesné texty, pravidlo souhrnu
+a chování při chybě yauzl zadání neurčuje.
+**Alternativy:** limit jen v B07 při skládání odpovědi (kontrola by dál držela 70 000 objektů);
+souhrn s pravidlem převažujícím mezi všemi chybami (neříká nic o tom, co chybí); pevný text
+„dalších N chyb“ bez tvarů (gramaticky špatně pro 1 až 4).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B07 Rozhraní DeployService pro B08 a B09
+**Kdo:** be-dev (testy B07)
+**Rozhodnutí:** návrh, implementace B07 ho vytvoří, B08 a B09 doplní své metody.
+```ts
+// src/deploy/
+interface DeployInput { user: SessionUser; simulate: Simulate | null }   // ověřené v kontroleru
+interface UploadInput extends DeployInput {
+  archivePath: string;          // dočasný soubor z multeru, maže ho kontroler ve finally
+  description: string | null;   // po převodu \r\n -> \n, nejvýš 500 znaků
+}
+class CheckFailedException extends HttpException            // 422 { errors: CheckError[] }
+@Injectable() class DeployService {
+  createPrototype(subdomain: string, input: UploadInput): Promise<DeployResult>          // B07, UC-01
+  uploadVersion(prototypeId: string, input: UploadInput): Promise<DeployResult>          // B07, UC-02
+  setCurrentVersion(prototypeId: string, versionNumber: number, input: DeployInput): Promise<DeployResult>  // B08
+  deletePrototype(prototypeId: string, input: DeployInput): Promise<DeployResult>        // B09
+}
+```
+Sdílené části v `src/deploy/`, aby B08 a B09 neopakovaly tok BPMN:
+- `StepLog` sbírá `DeployResult.steps`: `run(name, fn, detail?)` zapíše `OK`, nebo `CHYBA` s českým
+  `detail` a chybu propustí; `add(name, status, detail)` pro kroky bez funkce (notifikace podle
+  `NotificationResult`: `SENT`/`LOGGED` = `OK`, `FAILED` = `CHYBA`).
+- `AvailabilityCheck.check(subdomain, expectedIndexSha256): Promise<{ ok: true } | { ok: false;
+  error: string }>` (SVC-05). Očekávaný `index.html` jako SHA-256: B07 ho spočítá při proudovém
+  zápisu, B08 přečte `index.html` vybrané verze přes `StorageService.read`; obsah se tak nikdy
+  nedrží v paměti celý.
+- `succeed(target, steps)`: SVC-08 (chyba = varování) a SVC-09, vrátí `DeployResult` `USPECH`.
+- `fail(target, steps, error, restore: () => Promise<void>)`: SVC-06 (obnovení podle akce předá
+  volající, chyba obnovení se zaloguje a připíše), záznam `NEUSPECH`, SVC-07, vrátí `NEUSPECH`.
+  `target` = `{ action, prototypeId, subdomain, versionNumber, currentVersionNumber }`.
+- Simulace: `FaultService.during` kolem testu dostupnosti (`serving`) a zápisu (`write`, B07 až po
+  založení prototypu, B08 přes `throwIfActive`), `delete` u B09. Povolené hodnoty `simulate` podle
+  akce hlídá kontroler: nahrání `NEDOSTUPNOST | CHYBA_ZAPISU`, návrat `NEDOSTUPNOST | CHYBA_ZAPISU`,
+  smazání `CHYBA_MAZANI`.
+- B09 nevolá `fail` (SVC-06 se u smazání nevolá, e-mail se neposílá), jen zapíše `SMAZANI` `NEUSPECH`.
+**Proč:** úkol B07 (návrh pro B08 a B09); jeden tok kroků a koncových větví pro všechny akce.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B07 Historie: subdomény přes groupBy a roky 0-99
+**Kdo:** be-dev (testy B07)
+**Rozhodnutí:** test `GET /api/history/subdomains` špehuje `historyEntry` skutečného klienta
+(`jest.spyOn` na delegátu `PrismaClient` z aplikace, ten je jedna instance): musí se volat `groupBy`
+s `by: ['subdomain']` a nikdy `findMany`. Zpětná kontrola data přes `setUTCFullYear`: `from=0020-01-01T00:00:00.000Z`
+a `to=0099-12-31T23:59:59+01:00` jsou platné (`200`), neexistující den `0021-02-29` dál `400`.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B09 Testy smazání: chování, které zadání ani kontrakt neurčují
+**Kdo:** be-dev (testy B09)
+**Rozhodnutí:**
+- Testy: `backend/test/delete-prototype.int-spec.ts` (HTTP, skutečný Postgres, Garage, Mailpit, Slack
+  stub). Pomůcky v novém `backend/test/harness/deletion.ts` (`deletePrototype`, `DELETE_FLOW`,
+  `STEP_DELETE`, `expectNoEmail`, `expectCzechSentence`), harness B07 se nemění.
+- Úspěch: `DeployResult` `{ outcome: 'USPECH', action: 'SMAZANI', url: null, versionNumber: null,
+  currentVersionNumber: null, error: null, warnings: [] }`, kroky „Smazat prototyp a uvolnit
+  subdoménu“, „Zapsat změnu do historie nasazení“, „Odeslat notifikaci do Slacku“, vše `OK`.
+- Selhání úložiště: `200`, `NEUSPECH`, `url` prototypu (zůstal aktivní, jako fixture FE
+  `deleteFailed`, Q-B09-1), `currentVersionNumber` dosavadní aktuální verze, `versionNumber: null`,
+  `error` česká věta, jediný krok „Smazat prototyp a uvolnit subdoménu“ `CHYBA` s `detail`. Záznam
+  `SMAZANI` `NEUSPECH` patří k chybové větvi SVC-04, ne k SVC-08, proto krok historie v odpovědi
+  není. E-mail se nepošle: ticket to říká výslovně, SVC-07 následuje jen po SVC-06 a FR-15 mluví
+  o testu dostupnosti. Slack také ne.
+- Simulace: `CHYBA_MAZANI` registruje `FaultService` `delete` jen na dobu požadavku. Test ověřuje
+  i chybu úložiště registrovanou zvenku (`FaultService.during`) bez `simulate`.
+- `400 {message}` česky pro `simulate` `NEDOSTUPNOST`, `CHYBA_ZAPISU`, neznámou hodnotu a pro
+  jakékoli `simulate` bez `DEMO_FAULTS=true`; nic se nezmění. `404 {"message": "Prototyp neexistuje."}`
+  pro neexistující, neplatné UUID, smazaný prototyp i pro druhé smazání téhož prototypu.
+- Selhání SVC-08 po úspěšném smazání: `USPECH`, `warnings` přesně `['Záznam v historii se
+  nepodařilo zapsat.']`, krok historie `CHYBA`, Slack se pošle (jako B07, trigger `b09_fail_history`).
+- NFR-05: `PATCH`, `PUT` i `DELETE` na `/api/history/:id` vrací `404` nebo `405` a záznam se nezmění.
+- Slack u smazání: jedna zpráva se subdoménou a jménem mazajícího (ne zakladatele), bez `http(s)://`
+  a bez hostitele prototypu.
+- Více než 1000 objektů: 1203 klíčů s mezerou a diakritikou v cestě, po smazání prefix prázdný,
+  objekty jiného prototypu zůstanou.
+- Souběh: dvě souběžná smazání = jedno `200 USPECH`, druhé `404`, jeden záznam `SMAZANI` a jedna
+  zpráva do Slacku. Smazání a nová verze se testují deterministicky přes `jest.spyOn` na skutečném
+  `StorageService` (volání proběhne beze změny, jen se zdrží): (a) smazání přijde během
+  `writeFiles` nové verze, (b) nová verze přijde hned po `deletePrefix`. Ve variantě (b) bez
+  zámku by nová verze stihla zapsat soubory i projít testem dostupnosti a po smazání by v bucketu
+  zůstaly. Test čeká na druhý požadavek nejvýš 3 s, aby implementace se zámkem nezamrzla. Po obou
+  požadavcích: smazání `200 USPECH`, prototyp `SMAZANY`, prefix `<id>/` prázdný, subdoména `404`,
+  nová verze `200` nebo `404` (Q-B09-2). Test tím předpokládá, že B09 maže soubory přes
+  `deletePrefix` a B07 zapisuje přes `writeFiles` (rozhraní B04).
+- Neověřuje se `currentVersionId` smazaného prototypu: SVC-04 ho nezmiňuje, obsluha bere jen `AKTIVNI`.
+**Proč:** zadání určuje výsledek AK-15 a AK-26 a tok BPMN, ne tvar odpovědi při chybě, kroky,
+validaci `simulate` ani souběh; FE fixtures F04 tvar odpovědí už předpokládají.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B08 Testy návratu na verzi: chování, které zadání ani kontrakt neurčují
+**Kdo:** be-dev (testy B08)
+**Rozhodnutí:**
+- Testy: `test/rollback-version.int-spec.ts` (HTTP, skutečný Postgres, Garage, Mailpit, test
+  dostupnosti proti testovací aplikaci, Slack stub). Harness `test/harness/rollback.ts`:
+  `setCurrentVersion` (JSON s `X-Portal-Request`), `ROLLBACK_FLOW`, `SET_STEP`, `deployVersions`,
+  `expectUserMessage`, `expectCzechSentence` (kopie z testu B07, ze spec souboru nejde importovat).
+- Tři verze se zakládají přes endpointy B07 (ticket), nahrává je `jnovak`, návrat dělá `pdvorak`.
+  `deployVersions` při neúspěchu přípravy vyhodí chybu s odpovědí B07, aby se nečetla jako chyba B08.
+  Dokud B07 neběží, padají tak všechny testy B08 na přípravě. Důvody pádu jsem ověřil dočasnou
+  přípravou přes `seedPrototype` (vrácena): 47 testů padá na chybějící route, 401 a 403 procházejí.
+- Kroky (`StepName` přesně podle BPMN, bez kontroly archivu): úspěch = Nastavit vybranou verzi,
+  Otestovat dostupnost, Zapsat do historie, Odeslat do Slacku. Nedostupnost = Nastavit `OK`, test
+  `CHYBA`, Obnovit, E-mail. `CHYBA_ZAPISU` = Nastavit `CHYBA`, Obnovit, E-mail; SVC-05 se nevolá
+  (stub veřejné adresy nedostane žádný požadavek). Selhání Slacku, historie a e-mailu jako u B07.
+- `NEUSPECH`: `versionNumber` vybraná verze, `currentVersionNumber` původní (3), `url` prototypu,
+  `error` česká věta, u nedostupnosti s `HTTP 500`. Záznam historie má uživatele, který návrat
+  provedl, e-mail jde jemu a obsahuje text chyby ze záznamu.
+- SVC-05 porovnává tělo s `index.html` vybrané verze: veřejná adresa vracející obsah dosavadní
+  verze 3 je nedostupnost a aktuální zůstane 3.
+- Slack: odkaz, „verze 1“, popis verze 1 (ne popis nahrazené verze) a jméno toho, kdo návrat
+  provedl, ne autora verze.
+- `409` (verze už je aktuální, i po předchozím návratu a i se `simulate`) a `404` (verze nikdy
+  nevznikla, neúspěšná a odstraněná verze, číslo mimo rozsah sloupce `Int` 2147483648) vrací
+  `{message}` bez technického textu, přesný text se neověřuje. Neexistující, neplatné i smazané id
+  prototypu: `404 {"message": "Prototyp neexistuje."}` jako B05 a B07. Nic se nezmění (DB, bucket,
+  Slack, e-mail, test dostupnosti se nevolá).
+- `400 {message}`: `versionNumber` chybí, `null`, řetězec (`"1"`), desetinné, `0`, záporné, boolean,
+  pole; `simulate` `CHYBA_MAZANI` nebo neznámá hodnota; jakékoli `simulate` bez `DEMO_FAULTS=true`.
+  Platné je jen celé číslo >= 1 jako JSON number.
+- Souběh: dva současné návraty na tutéž verzi = jeden `200 USPECH`, druhý `409`, v historii jeden
+  návrat a jedna zpráva do Slacku. Dva současné návraty na různé verze = oba `200 USPECH`
+  (návraty téhož prototypu se řadí za sebe), aktuální je verze z později zapsaného záznamu historie
+  a obsluha i detail ji ukazují. Žádný návrat nesmí v testu dostupnosti vidět verzi druhého (Q-B08-1).
+- Selhání SVC-08 jako v B07 triggerem `b08_fail_history` ve skutečné databázi běhu.
+**Proč:** zadání určuje tok BPMN a výsledky AK-14 a AK-22, ne tvar odpovědi, validaci, texty ani souběh.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B07 Implementace nasazení: odchylky od navrženého rozhraní a podrobnosti
+**Kdo:** be-dev (implementace B07)
+**Rozhodnutí:**
+- Modul `src/deploy/` (`DeployModule` v `AppModule`, importuje `ChecksModule`, `StorageModule`,
+  `NotificationsModule`, exportuje `DeployService`). Oproti záznamu „B07 Rozhraní DeployService pro
+  B08 a B09“:
+  - `UploadInput.archivePath: string | null`, `null` = archiv přesáhl limit a multer ho neuložil.
+    Dočasný soubor nemaže kontroler, ale `ArchiveUploadInterceptor` (`finalize` po odpovědi
+    handleru, i při výjimce), takže úklid platí pro oba endpointy bez `try/finally` v každém.
+  - `StepLog` (`step-log.ts`) má `ok(name, detail?)`, `failed(name, detail)` a
+    `notified(name, NotificationResult)`; `run` jsem vynechal, nic ho nepotřebovalo. Názvy kroků
+    jsou v konstantě `STEP` (i `setCurrent` a `delete` pro B08 a B09).
+  - `AvailabilityCheck.check(subdomain, expectedIndexSha256)` vrací `{ ok: true, detail }` nebo
+    `{ ok: false, detail, error }`: `detail` jde do kroku („HTTP 200“, „HTTP 500“ jako fixtures FE),
+    `error` je věta pro uživatele a historii.
+  - Koncové větve jsou injektovatelná služba `DeployOutcome` (`deploy-outcome.ts`):
+    `succeed(target, steps, user, description)` a `fail(target, steps, user, error, restore)`.
+    `description` je popis do Slacku (u návratu popis vybrané verze). `succeed` u `SMAZANI` pošle
+    zprávu se subdoménou. `DeployResult.url` je `null`, právě když `currentVersionNumber` je `null`
+    (nic se neobsluhuje: neúspěšný nový prototyp, úspěšné smazání; Q-B09-1 tím platí samo).
+    E-mail dostane vždy adresu prototypu (Q-B06-1).
+  - Pro kontrolery B08 a B09 jsou v `deploy.controller.ts` exportované `formField(body, name)`
+    a `parseSimulate(value, allowed, config)` (400 bez `DEMO_FAULTS`, 400 pro hodnotu mimo `allowed`).
+- Multer je přímá závislost backendu (2.5.0, stejná verze jako v `@nestjs/platform-express`)
+  a `@types/multer` vývojová. Multer 2.5 bere `limits.fileSize` jako největší povolenou velikost:
+  s `MAX_ARCHIVE_BYTES + 1` se archiv o bajt větší než limit ještě uloží a kontrola dá K2 spolu
+  s ostatními pravidly; větší multer usekne, smaže rozepsaný soubor a počká na konec těla, pak
+  `ArchiveChecker.tooLarge()` dá K2 spolu s chybami subdomény (pole před souborem v `req.body`
+  zůstanou, FE posílá soubor poslední). Poškozený multipart nebo druhý soubor = `400` „Formulář
+  s archivem se nepodařilo přečíst.“, chyba disku (má `code`) zůstává `500`.
+- Pořadí v nahrání: validace formuláře (`simulate`, popis, chybějící archiv) `400`, u nové verze
+  hledání prototypu `404`/`503`, kontrola `422`, pak SVC-02. Pole poslané dvakrát = `400`. Prázdný popis
+  = `null`.
+- SVC-02: nový prototyp se zakládá až po kontrole s `lastVersionNumber: 1`, `P2002` z unikátního
+  indexu = `422 [S3]`. Nová verze si číslo rezervuje atomicky (`increment` s podmínkou `AKTIVNI`,
+  `P2025` = `404`) před zápisem souborů. Soubory jdou z `ZipArchive.readEntries` po jednom proudu,
+  přes `Transform`, který počítá skutečně rozbalené bajty proti `MAX_ARCHIVE_BYTES` a u `index.html`
+  počítá SHA-256 pro SVC-05; `size` je deklarovaná velikost položky. `Version` a přepnutí aktuální
+  verze jsou jedna interaktivní transakce, která zároveň přečte dosavadní aktuální verzi pro SVC-06.
+  `sizeBytes` je součet rozbalených bajtů, `fileCount` počet zapsaných klíčů.
+- SVC-05 přes `node:http(s)`, ne `fetch` (ten nedovolí hlavičku Host jinou než z URL), bez keep-alive
+  agenta, `AbortSignal.timeout(AVAILABILITY_TIMEOUT_MS)` na celou výměnu včetně těla, tělo se jen
+  hashuje. Hlášky: „Prototyp na subdoméně neodpověděl (HTTP N).“, „... vrátil jiný obsah, než má
+  index.html nasazované verze.“, „... neodpověděl do N ms.“, „... není dostupný, spojení se
+  nepodařilo navázat.“; technický důvod jen do logu (`warn`).
+- SVC-06 nahrání: nový prototyp `SMAZANY` s `deletedAt` a bez aktuální verze, nová verze vrátí
+  ukazatel na předchozí; pak smazání záznamu `Version`, nakonec `deleteKeys` zapsaných klíčů (bez
+  volání, když žádné nejsou). Zastaví se na první chybě, ta se zaloguje (`error`) a k chybě se připíše
+  „Obnovení předchozího stavu se nepodařilo, stav opraví správce.“ Zápis `NEUSPECH` do historie patří
+  ke kroku obnovení: když selže, krok je `CHYBA` a `warnings` nese „Záznam v historii se nepodařilo
+  zapsat.“ jako u SVC-08.
+- Hlášky: uložení „Archiv se nepodařilo uložit jako novou verzi.“, krok „Zápis souborů do úložiště
+  selhal.“ (chyba `writeFiles`, včetně proudu archivu) nebo „Verzi se nepodařilo založit.“; krok
+  uložení při úspěchu „Verze N, M souborů“ (tvary jako FE). Autor ve Slacku `name`, bez jména login.
+- Limit chyb kontroly: `ErrorCollector` v `archive-checker.ts` drží nejvýš `2 × max + 100` chyb,
+  pak seřadí a ořízne na `max`, zbytek jen počítá po pravidlech. `MAX_CHECK_ERRORS = 100`.
+  `ZipArchive.open` vyhodí `ZipLibraryError` (kontrola ji propustí), když `readEntryCursor` není
+  číslo. Tvary českého čísla v `src/common/czech.ts` (`plural`, `countNumber`).
+- Sdílené: `UUID` přesunut do `api.mappers.ts`, `checkUnavailable()` (503) do `check-error.ts`,
+  `subdomainTaken()` (S3) do `subdomain-checker.ts`.
+- **Změněný test:** `checks-archive-b07.int-spec.ts` „19 999 jmen s řídicím znakem“ měl mez
+  velikosti JSON 200 000 znaků, změněno na 400 000. JSON zapíše každý řídicí znak jako `\u0001`
+  (6 znaků), 100 zobrazených cest s 290 řídicími znaky je v `file` i `message`, to je asi 360 000
+  znaků. Zadání velikost odpovědi neurčuje; podstatné je omezení na 101 položek (všech 69 996 chyb
+  by mělo asi 250 MB), to test ověřuje dál.
+**Proč:** ticket B07 a navržené rozhraní; podrobnosti zadání neurčuje.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B08 Implementace návratu na verzi a zámek změn prototypu
+**Kdo:** be-dev (implementace B08)
+**Rozhodnutí:**
+- **Zámek změn téhož prototypu (Q-B08-1):** `PrototypeLock.run(prototypeId, fn)` v `src/deploy/prototype-lock.ts`,
+  session advisory lock Postgresu `pg_advisory_lock(hashtextextended(id, 0))` na vlastním spojení
+  `pg.Client` (otevře se na jednu změnu, `end()` zámek uvolní, i při pádu procesu ho uvolní konec
+  spojení). Proč ne zámek v paměti: neřadí změny mezi pody (dva pody při rolling update, víc replik).
+  Proč ne `SELECT ... FOR UPDATE` ani `pg_advisory_xact_lock` v interaktivní transakci Prisma:
+  zápisy změny (ukazatel, verze, historie) musí být potvrzené dřív, než běží test dostupnosti, takže
+  jdou přes pool mimo zamykající transakci; řádkový zámek by je zablokoval (zámek drží transakce,
+  zápis jde jiným spojením). Transakce Prisma navíc má `timeout` (změna s velkým archivem trvá minuty)
+  a čekající změna by držela spojení z poolu `pg` (výchozí max 10): deset čekajících nebo běžících
+  změn by vyčerpalo pool a držitel zámku by na spojení pro své dotazy čekal donekonečna. Vlastní
+  spojení na zámek pool nezatěžuje. Nelze-li zámek získat (databáze nedostupná), `503
+  {"message": "Změnu teď nelze provést, zkuste to znovu."}`.
+- Zámek drží celou změnu včetně historie a notifikací: jen tak platí „aktuální je verze z později
+  zapsaného záznamu historie“ (test B08). Čekání na zámek není omezené, trvání držitele omezují
+  timeouty S3, testu dostupnosti a notifikací.
+- Rozsah zámku: nový prototyp od založení (id `randomUUID()` se vygeneruje a zamkne před `create`),
+  nová verze od rezervace čísla, návrat celý od načtení prototypu. Kontrola archivu běží mimo zámek
+  (stav prototypu nemění). Nová verze proto čte dosavadní aktuální verzi (`previousNumber`) až pod
+  zámkem v `reserveVersionNumber`, ne z hledání před kontrolou. B09 obalí smazání `this.lock.run`.
+- `pg` (8.23.1, už nainstalovaný přes `@prisma/adapter-pg`) a `@types/pg` přidány jako přímé
+  závislosti backendu.
+- **Nový test ke změně B07:** `test/deploy-lock.int-spec.ts` „druhé nahrání přijde během testu
+  dostupnosti prvního“: `jest.spyOn` na skutečném `AvailabilityCheck.check` spustí během testu
+  dostupnosti verze 3 nahrání verze 4 a čeká na něj nejvýš 3 s (jako testy B09). Bez zámku skončila
+  verze 3 `NEUSPECH` (test dostupnosti viděl verzi 4) a SVC-06 vrátil ukazatel na verzi 2, ač verze 4
+  prošla. Se zámkem obě `USPECH` a aktuální je verze z později zapsaného záznamu. Testy B07 se nemění.
+- Návrat: pořadí UUID `404`, zámek, prototyp `404`/`503`, verze `404` („Verze N neexistuje.“, číslo
+  nad rozsah `Int` = `404` bez dotazu), `409` („Verze N už je aktuální.“, text jako FE mock). Validace
+  v kontroleru: `versionNumber` jen JSON celé číslo >= 1, jinak `400` „Číslo verze musí být celé
+  číslo od 1.“; `simulate` přes `parseSimulate` (`NEDOSTUPNOST | CHYBA_ZAPISU`).
+- SVC-03 = jeden `update` ukazatele mimo transakci (potvrzený hned). `CHYBA_ZAPISU` registruje fault
+  `write` a SVC-03 volá `throwIfActive` (platí i fault registrovaný zvenku). Krok „Verze N“ (jako
+  fixture FE), při chybě „Změna aktuální verze v databázi selhala.“, chyba pro uživatele „Vybranou
+  verzi se nepodařilo nastavit jako aktuální.“. SVC-06 návratu zapíše původní ukazatel vždy, i když
+  změna selhala (stejná hodnota nevadí, bez příznaku).
+- SVC-05 návratu: SHA-256 `index.html` vybrané verze se spočítá proudem z `StorageService.read`; když
+  nejde přečíst, krok testu `CHYBA` a chyba „Soubor index.html vybrané verze se nepodařilo přečíst
+  z úložiště.“ (SVC-06 a SVC-07 následují). Test dostupnosti a koncová větev jsou společné s nahráním
+  (`DeployService.testAndFinish`); Slack nese popis vybrané verze.
+**Proč:** ticket B08 a Q-B08-1; mechanismus zámku zadání neurčuje.
+**Alternativy:** zámek v paměti (jen jeden pod), řádkový zámek nebo `pg_advisory_xact_lock` v transakci
+(viz výše), `409` pro souběžnou změnu (Q-B08-1 předpokládá řazení).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 D01 Image a compose profil `app`
+**Kdo:** be-dev
+**Rozhodnutí:**
+- `Dockerfile` na `node:24-alpine` (stejný základ jako pomocné kontejnery v compose), tři fáze:
+  `build` (FE i BE), `deps` (`npm ci --omit=dev --ignore-scripts -w backend`), runtime. Běží jako
+  `USER 1000:1000` (číselně, aby Kubernetes ověřil `runAsNonRoot`), PID 1 je `tini`, protože node
+  jako PID 1 ignoruje SIGTERM. Start: `prisma migrate deploy`, pak `node dist/main`.
+- Prisma CLI pro migrace bere image z produkčního stromu: `prisma` je volitelný peer
+  `@prisma/client`, `npm ci --omit=dev` ho z lockfile nainstaluje ve stejné verzi. `npm rebuild
+  @prisma/engines` stáhne schema engine pro musl, `test -f` shodí build, kdyby CLI ze stromu zmizelo.
+  `backend/package.json` se neměnil (souběžně ho upravuje B07).
+- Compose profil `app`: proměnné z `env_file: .env.example` (tím jsou v kontejneru vždy všechny
+  z `.env.example`, i nově přidané), volitelně `.env.app` (v `.gitignore` přes `.env.*`) pro AK-23,
+  `environment` přebije adresy na compose síť (`postgres:5432`, `garage:3900`, `mailpit`) a cesty
+  v image. `NODE_ENV=development`, protože lokálně běží HTTP (review B02a). `read_only` + `tmpfs /tmp`.
+- Issuer `http://localhost:8080/...` (KC_HOSTNAME) musí platit pro prohlížeč i aplikaci. Aplikace
+  sdílí síťový jmenný prostor s kontejnerem `app-net`, který publikuje port 3000 a přeposílá
+  `127.0.0.1:8080` na `keycloak:8080` (`docker/app/forward.mjs`, image `node:24-alpine`, žádný nový).
+  Vlastníkem jmenného prostoru je `app-net`, ne `app`, aby restart `app` (AK-23) síť nerozbil.
+- `.dockerignore` vynechává `*.tsbuildinfo`, jinak by inkrementální `tsc` v buildu nic nevygeneroval.
+**Proč:** ticket D01 a review B02a; jak image a compose postavit, zadání neurčuje.
+**Alternativy:** `network_mode: host` (Postgres by byl na 5433 hostu, port 3000 na všech
+rozhraních); změna KC_HOSTNAME na jméno platné v obou sítích (rozbije `.env.example` a testy);
+Prisma CLI v samostatné složce `npm install prisma@<verze>` (+256 MB a tranzitivní verze mimo
+lockfile); `prisma` do `dependencies` (zásah do souboru B07).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 D01 Manifesty pro `k8s-unstable`
+**Kdo:** be-dev
+**Rozhodnutí:**
+- `deploy/k8s/` jako kustomizace (`kubectl apply -k`). Doména je jen v `configmap.yaml`
+  (`PROTOTYPE_DOMAIN`), hostname HTTPRoute `*.<doména>` doplní `replacements` (oddělovač `*.`,
+  index 1). Tag image je v `kustomization.yaml` (`images.newTag`). `secret.example.yaml` v kustomizaci
+  není, `apply -k` tak nikdy nepřepíše skutečný Secret prázdnými hodnotami.
+- Jména: namespace `prototypy` (s Pod Security `restricted`), ServiceAccount, ConfigMap, Secret,
+  Deployment, Service a HTTPRoute `portal`; bucket `prototypy`, databáze a uživatel `portal`.
+- Tajemství v Secretu: `DATABASE_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`,
+  `OIDC_CLIENT_SECRET`, `SESSION_SECRET`, `SMTP_PASSWORD`, `SLACK_WEBHOOK_URL`. Vše ostatní
+  z `.env.example` je v ConfigMap (kontrolováno porovnáním seznamů).
+- Deployment: `replicas: 1` (review B04), výchozí RollingUpdate, startupProbe 60 x 2 s kvůli migracím,
+  readiness a liveness na `/healthz`, requests 100m / 256Mi, limit paměti 512Mi bez limitu CPU,
+  `emptyDir` `/tmp` se `sizeLimit: 3Gi` (dvě souběžná 1 GB nahrání), `TMP_DIR=/tmp`.
+- HTTPRoute bez `sectionName` (Gateway `web` má listenery `http` i `https`), `timeouts.request: 1h`.
+- Limit souběžných spojení na IP doporučen v NPM (`limit_conn`), ne na Envoy: ClientTrafficPolicy
+  umí jen limit spojení celkem a Gateway patří infrastruktuře.
+- Ověření: `kubectl apply --dry-run=client` bez API serveru nejde (kubectl i v tomto režimu stahuje
+  discovery a čte živý objekt, ověřeno v `registry.k8s.io/kubectl:v1.37.3`: „unable to recognize ...
+  connection refused“). Místo toho `kubectl kustomize` v dockeru (sestavení, replacement domény
+  a tagu). Schémovou kontrolu (kubeconform) oprávnění v této session nepustilo.
+**Proč:** ticket D01, plán (Nasazení), konvence `ski-net` (Gateway `web` v `envoy-gateway-system`,
+NPM před ní, stav mimo cluster, Postgres na `data` VM, Garage přes `s3.rozekja.cz`).
+**Alternativy:** doména na dvou místech a `sed` v runbooku; ConfigMap přes `configMapGenerator`
+(automatický restart při změně, ale hash v názvu a staré ConfigMapy zůstávají); lokální
+`kube-apiserver` v dockeru pro `--dry-run=server` (CLAUDE.md: žádný lokální Kubernetes).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 D01 Doplňky z review B02a: test limitu přihlášení, úklid harnessu
+**Kdo:** be-dev
+**Rozhodnutí:**
+- `auth-session.int-spec.ts`: čtyři `/auth/login` v jednom prohlížeči, dokončení nejstaršího přes
+  Keycloak vrátí 400 bez session, dokončení druhého nejstaršího projde. Mutace
+  `MAX_PENDING_LOGINS` na 4 i na 2 test shodí (ověřeno na kopii repa ve scratchpadu, aby souběžné
+  běhy B07 neviděly zmutovaný kód).
+- `harness/run.ts`: selže-li cokoli po založení databáze (úklid starých bucketů, založení bucketu,
+  migrace), `createRunResources` zavolá `dropRunResources` a chybu pošle dál; Jest při chybě
+  globalSetup globalTeardown nespustí. Ověřeno během s neplatným jménem bucketu: nová verze databázi
+  smaže, původní ji nechala.
+**Proč:** ticket D01, doplněno z review B02a.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B09 Implementace smazání prototypu
+**Kdo:** be-dev (implementace B09)
+**Rozhodnutí:**
+- `DeployService.deletePrototype(prototypeId, input)`: neplatné UUID `404` bez zámku, pak
+  `PrototypeLock.run` a pod zámkem hledání aktivního prototypu (`404`/`503` jako B08). Pod zámkem,
+  protože souběžná nová verze by jinak po smazání zapsala soubory do `<id>/` (testy souběhu B09).
+- Pořadí SVC-04: `StorageService.deletePrefix(id)` (simulace `CHYBA_MAZANI` = fault `delete` na dobu
+  požadavku), pak `SMAZANY` a `deletedAt` jedním `update`. Subdoménu uvolní částečný unikátní index,
+  `currentVersionId` se nemění (obsluha bere jen `AKTIVNI`), verze a historie zůstanou.
+- Selhání (mazání v úložišti, nebo změna stavu v databázi po smazání souborů) = `200 NEUSPECH`, krok
+  „Smazat prototyp a uvolnit subdoménu“ `CHYBA` s `detail` „Mazání souborů v úložišti selhalo.“ nebo
+  „Změna stavu prototypu v databázi selhala.“, chyba „Prototyp se nepodařilo smazat. Zkuste smazání
+  zopakovat.“ (platí pro obě příčiny), `currentVersionNumber` dosavadní aktuální verze, tedy i `url`.
+  Selže-li databáze až po smazání souborů, prototyp zůstane `AKTIVNI` bez souborů (obsluha `404`) a
+  opakované smazání ho dokončí; `deletePrefix` nad prázdným prefixem projde.
+- Nová metoda `DeployOutcome.failDeletion(target, steps, user, error)`: jen záznam `SMAZANI`
+  `NEUSPECH`, bez SVC-06, SVC-07 a Slacku. Když se záznam nezapíše, `warnings` nese „Záznam v historii
+  se nepodařilo zapsat.“ jako u SVC-08; kroku historie v odpovědi není (testy chtějí jediný krok).
+- Úspěch přes `DeployOutcome.succeed` s cílem `versionNumber: null`, `currentVersionNumber: null`
+  (`url: null`), Slack se subdoménou a jménem mazajícího.
+- `DELETE /api/prototypes/:id` v `DeployController`: tělo nepovinné (`body ?? {}`), `simulate` přes
+  `parseSimulate` s povolenou hodnotou jen `CHYBA_MAZANI`. Testy B09 se neměnily.
+**Proč:** ticket B09 a záznam „B09 Testy smazání…“; chybu změny stavu v databázi zadání neurčuje.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 Hlavní agent: upřesnění kontraktu `DeployResult.url` (Q-B09-1)
+
+`url` je `null` právě tehdy, když `currentVersionNumber` je `null` (subdoména nic neobsluhuje), tedy
+i u úspěšného smazání. Neúspěšné smazání vrací adresu prototypu, který dál běží, jak to už dělá B07
+a čeká fixture FE `deleteFailed`. `docs/api.md` upraven, chování kódu se nemění. Stav: čeká na potvrzení.
+
+## 2026-12-06 B07 oprava po review (FE): `total` v odpovědi 422
+**Kdo:** fe-dev (implementace B07, kolo 1)
+**Rozhodnutí:**
+- `CheckFailedResponse` má `total: number` podle nového kontraktu. `UploadForm` čte tělo 422 jako
+  `Partial`, `CheckErrorList` bere `total` volitelně a bez něj (starší odpověď) počítá délku pole.
+  Prázdné tělo 422 dál vede na obecnou hlášku jako dosud.
+- Souhrnnou položku FE pozná jen podle počtu: když `total > errors.length`, poslední položka je
+  souhrn. `file: null` jako znak nestačí, mají ho i chyby S1, K1 a K2, a S1 nebo K2 může být
+  poslední i bez souhrnu.
+- Souhrn se kreslí jako samostatný řádek seznamu přes celou šířku, jen věta v `inkMuted`, bez
+  rámečku pravidla a bez cesty, s linkou nad sebou jako ostatní řádky.
+- Testy: fixture `checkErrors` doplněna o `total: 4`, odpověď S1 v testu AK-03 o `total: 1` (typ
+  `total` vyžaduje), nová fixture `truncatedCheckErrors` (100 chyb K5 a souhrn, `total: 151`).
+  Nové testy v `NewPrototypePage.test.tsx` (151 chyb, S1 pod limitem s kódem, 422 bez `total`) a
+  `CheckErrorList.test.tsx` (tvary 1 chyba, 2 a 4 chyby, 5, 22 a 151 chyb).
+**Proč:** zadání hlavního agenta k review B07; jak poznat souhrn, kontrakt neurčuje.
+**Známé omezení:** při přesně 101 chybách backend pošle 100 chyb a souhrn „… a další 1 chyba.“,
+`total` je 101 a rovná se délce pole. FE souhrn nepozná a vykreslí ho jako řádek s kódem pravidla a
+prázdnou cestou. Řešení na straně backendu: souhrn posílat, až když vynechá aspoň 2 chyby (při 101
+poslat všech 101), pak platí `total > errors.length` právě tehdy, když souhrn existuje.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B07 Oprava po review kolo 1: 422 s `total`, popis chyby uložení, SVC-06, časový limit požadavku
+**Kdo:** be-dev (oprava B07 po review kolo 1), body 1 až 5 rozhodl hlavní agent
+**Rozhodnutí:**
+- **Odpověď 422 je `{ errors: CheckError[], total: number }`** (rozhodnutí hlavního agenta, změna
+  kontraktu v `docs/api.md`). `total` je skutečný počet porušení včetně těch nad limit, souhrnná
+  položka se do něj nepočítá. Pravidlo souhrnu (doplnění hlavního agenta po FE části): `total` do 101
+  = všechny chyby bez souhrnu; od 102 = prvních 100 a souhrn „… a další N chyby.“ / „… a dalších N
+  chyb.“ s N >= 2, protože FE pozná souhrn jen podle `total > errors.length` a souhrn jedné chyby by
+  zabral místo té chyby. Text „… a další 1 chyba.“ tím zmizel. Rozhraní: `ArchiveChecker.evaluate(path,
+  maxErrors)` vrací `CheckResult { errors, total }`, `check` zůstává a vrací jen `errors`;
+  `CheckFailedException(errors, total = errors.length)`. U nové verze i prototypu je `total` součet
+  chyb subdomény a `total` kontroly archivu (`maxErrors = 100 - chyby subdomény`).
+- **Změněné testy:** `checks-archive-b07.int-spec.ts` „101 chyb: … souhrn „… a další 1 chyba.““ je
+  nahrazen testem „101 chyb se vrátí všechny a bez souhrnu“ (doplnění hlavního agenta k bodu 1);
+  `deploy-new-prototype.int-spec.ts` `expectRejected` a souběh S3 a `deploy-new-version.int-spec.ts`
+  test 422 čekají nově i `total` (změna kontraktu).
+- **Popis chyby uložení** (SVC-02 „s popisem chyby zápisu“, AK-27): `error` v odpovědi, historii
+  a e-mailu je „Archiv se nepodařilo uložit jako novou verzi.“ a za ním `detail` kroku uložení:
+  „Zápis souborů do úložiště selhal.“ (`StorageWriteError`), „Záznam verze se nepodařilo zapsat do
+  databáze.“ (dřív „Verzi se nepodařilo založit.“), nebo chyba dat archivu, která není chybou
+  úložiště: „Soubor <cesta> v archivu je poškozený.“ (proud položky selže, např. data neodpovídají
+  deklarované velikosti) a text K2 `tooLarge()` „Archiv nebo jeho rozbalený obsah je větší než …“
+  (měřič rozbalených bajtů). Chybu zdroje poznám posluchačem `error` na proudu z archivu, jen dokud
+  měřič není zničený (když ho zničí úložiště, zdroj selže až jako důsledek).
+- **SVC-06 nahrání po chybě nepřestane**: každý krok se zkusí a chyby se spojí do `RestoreError`
+  (`AggregateError`, zaloguje se jako jeden řádek se všemi příčinami). Výjimka oproti rozhodnutí
+  hlavního agenta („pokusit se o všechny kroky“): když se nepodaří vrátit ukazatel (nová verze) nebo
+  nastavit `SMAZANY` (nový prototyp) a nová verze už je aktuální, její záznam ani soubory se nemažou.
+  Smazání záznamu by přes `onDelete: SetNull` vyprázdnilo ukazatel a smazání souborů by subdoménu
+  nechalo vracet 404; takto subdoména dál obsluhuje novou verzi, která aspoň existuje celá, a stav
+  opraví správce. Ostatní kroky (smazání záznamu a smazání souborů) na sobě nezávisí a zkusí se oba.
+- `RestoreError.currentVersionNumber` je to, co subdoména obsluhuje po obnovení; `DeployOutcome.fail`
+  jím přepíše `currentVersionNumber` výsledku, `url` se řídí ním (`null` jen když nic). Návrat na
+  verzi (B08) a smazání (B09) se nemění, jejich `restore` hází obyčejnou chybu a výsledek zůstává.
+- **`UPLOAD_REQUEST_TIMEOUT_MS`** (výchozí 3 600 000 = 1 h, 0 = bez limitu) do `AppConfig`
+  (`uploadRequestTimeoutMs`) a `.env.example`; `configureApp` ho nastaví jako `requestTimeout` HTTP
+  serveru (Node má výchozích 300 s). Platí pro celý server, nahrání nejde odlišit dřív, než přijdou
+  hlavičky. ConfigMap D01 doplní hlavní agent. Test ověřuje hodnotu na serveru, chování by se čekalo
+  až na kontrolu spojení Node (30 s).
+- **Testy přeživších mutací:** měřič rozbalených bajtů: hranice přes komprimovaný archiv s obsahem
+  přesně na limitu (projde, `>=` ho shodí) a překročení přes `jest.spyOn(ZipArchive.prototype,
+  'openReadStream')`, které pro jednu položku vrátí víc dat, než deklaruje. Jinak k měřiči dojít
+  nejde: kontrola sčítá deklarované velikosti a yauzl u deflate odmítne víc bajtů, než je
+  deklarováno, u stored položek velikosti porovná už v adresáři. Shoda při výběru pravidla souhrnu:
+  110 x K4 a 10 x K6 dá souhrn K4.
+- **Souběh nové verze s návratem na verzi** (bod 2): dva testy v `deploy-new-version.int-spec.ts`
+  (návrat během testu dostupnosti nahrání a naopak). Ověřeno na kopii backendu ve scratchpadu
+  s `PrototypeLock.run` bez zámku: oba testy i test B08 `deploy-lock.int-spec.ts` (zpožděné SVC-05
+  prvního nahrání, bez zámku vidí obsah druhého) padají na `NEUSPECH`. Mutace měřiče (`>=`, `false`)
+  a výběru pravidla (`>=`) testy shodí, ověřeno tamtéž.
+- Pomocník testů `refuseStatement(name, table, event, when)` a `allowStatements()` v
+  `test/harness/deploy.ts`: skutečná databáze odmítne příkaz triggerem (vzor testu SVC-08).
+**Proč:** review B07 kolo 1 a rozhodnutí hlavního agenta; podoby textů a výjimku při nevráceném
+ukazateli zadání neurčuje.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 D01a Doladění image, manifestů a runbooku po review
+**Kdo:** be-dev
+**Rozhodnutí:**
+- **`/tmp` a souběžná nahrání:** `emptyDir` zůstává `sizeLimit: 3Gi` (dvě nahrání v plné velikosti
+  1 GiB + 1 B najednou), kontejner má `ephemeral-storage` request 3Gi a limit 4Gi (rezerva na logy,
+  root FS je jen ke čtení). Request v plné výši: plánovač dá pod jen na uzel s místem a při
+  nedostatku disku kubelet vystěhuje nejdřív pody nad svým requestem. Přes `sizeLimit` kubelet pod
+  vystěhuje hned i se všemi požadavky; bez limitu by plný disk uzlu (20 GB) vyvolal DiskPressure a
+  vystěhování i cizích podů, chybu ENOSPC v aplikaci nedá ani jedna varianta. Tři souběžná nahrání
+  kolem 1 GB v malém týmu s HTML prototypy jsou nepravděpodobná, větší limit by bral místo uzlům
+  s 20 GB disku. Paměťový `emptyDir` nejde (limit paměti 512Mi), StorageClass v clusteru není.
+- **Ukončení:** `terminationGracePeriodSeconds: 120` (B08a dokončí rozběhnuté změny) a `preStop`
+  `sleep: 5 s`, aby Envoy vyřadil endpoint dřív, než server přestane přijímat. Runbook: nic
+  neaplikovat ani nerestartovat během nasazení prototypu, nahrání 1 GB trvá déle než 120 s.
+  Compose `app` má `stop_grace_period: 2m`, `cap_drop: [ALL]` a `no-new-privileges` jako pod.
+- **`imagePullPolicy: Never`** místo `IfNotPresent`: registry není, uzel bez importovaného image
+  hlásí `ErrImageNeverPull` místo pokusu o Docker Hub. Runbook po importu image připne
+  (`io.cri-containerd.pinned=pinned`), jinak by ho GC kubeletu při zaplnění disku smazal; staré tagy
+  se mažou ručně (`ctr images rm`), nechává se aktuální a předchozí.
+- **Jedno místo pro úpravy:** `deploy/k8s/` v repu. Tag se zapisuje do `kustomization.yaml` v repu
+  a commituje (commit po commitu image, `deploy/` do image nejde), adresář jde na control plane
+  `rsync --delete` při každé změně. AK-23 se tak mění v repu, ne `sed` na control planu.
+- **Image:** v runtime fázi smazané npm, npx, corepack a yarn. Velikost zůstává 779 MB (166 MB
+  obsahu): soubory jsou ve vrstvě základního image, smazání je jen skryje, ale v kontejneru ani pro
+  skener nejsou. Před `npm ci` se kopíruje jen `schema.prisma` a npm má cache mount BuildKitu;
+  ověřeno, že nová migrace nechá obě vrstvy `npm ci` z cache. `NO_COLOR=1` v image (logy bez ANSI,
+  ověřeno). `.dockerignore`: `**/.env*` s výjimkou `!**/.env.example`.
+- **Pod Security:** namespace má `enforce`, `warn` i `audit` na `restricted`; `warn` ukáže porušení
+  už při `apply` Deploymentu.
+- **Selhaná migrace (P3009):** runbook s pomocným podem (stejný image a Secret, `sleep`, restricted)
+  a `prisma migrate resolve`. Ověřeno lokálně na scratch databázi s tímto image (`--read-only`,
+  `--cap-drop ALL`): Prisma migraci po chybě nevrací (tabulka z prvního příkazu zůstala), druhý start
+  hlásí P3009, `resolve --rolled-back` ji uvolní. Proto v runbooku ruční vrácení nebo dokončení a
+  záloha `pg_dump` před aktualizací s migrací.
+- ConfigMap doplněna o `UPLOAD_REQUEST_TIMEOUT_MS: 3600000` (stejná hodina jako HTTPRoute a NPM);
+  klíče ConfigMap + `secret.example.yaml` = klíče `.env.example`, bez duplicit (porovnáno skriptem).
+- Certifikát `*.proto.rozekja.cz` bez pluginu WEDOS: runbook popisuje ruční DNS challenge
+  (certbot `--manual`, Custom certificate v NPM, obnova po 90 dnech) a delegaci `proto` k providerovi,
+  kterého NPM umí. Doporučena ruční cesta, viz Q-D01-5.
+**Proč:** review D01 kolo 1; zadání tyto provozní detaily neurčuje.
+**Alternativy:** zploštit runtime image (`FROM scratch` + `COPY --from`) kvůli úspoře asi 24 MB za npm
+a yarn, nebo `alpine` s binárkou node (vazba na verzi musl a libstdc++); `sizeLimit` 5Gi; ruční
+`kubectl run --overrides` místo manifestu pomocného podu.
+**Stav:** čeká na potvrzení

@@ -21,6 +21,22 @@ Garage (layout, klíč s právem zakládat buckety, bucket) i lokální nastaven
 `garage-init` a `keycloak-init` (v `docker compose ps -a` stav `Exited (0)`) při každém `up` znovu
 a je idempotentní. Čekání na ně zajišťuje pomocná služba `init-done`.
 
+### Aplikace v kontejneru (profil `app`)
+
+```sh
+docker compose --profile app up -d --build --wait   # http://portal.proto.localhost:3000
+docker compose --profile app stop app app-net
+```
+
+Spustí produkční image (`Dockerfile`) proti službám výše, místo `npm run dev` (oba chtějí port 3000).
+Proměnné bere z `.env.example`, adresy služeb v compose síti a cesty v image přepisuje `environment`
+služby `app`. Vlastní hodnoty (např. `RESERVED_SUBDOMAINS` pro AK-23) jdou do `.env.app`, který
+není v gitu, a projeví se po `docker compose --profile app up -d app`. `NODE_ENV` tu není
+`production`, protože aplikace běží po HTTP a s `production` by nastavovala `__Host-` cookie
+a `https` redirect. Kontejner `app-net` drží síť aplikace a přeposílá její `localhost:8080`
+na Keycloak, takže issuer `http://localhost:8080/...` platí pro prohlížeč i aplikaci.
+Nasazení do clusteru popisuje `deploy/RUNBOOK.md`.
+
 ### Služby a porty (jen na 127.0.0.1)
 
 | Služba      | Port                   | Poznámka                                                    |

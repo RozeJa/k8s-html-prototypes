@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prototypy
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    # Enforce only checks pods; warn also reports a Deployment whose pods would be refused, at apply.
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

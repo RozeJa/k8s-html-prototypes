@@ -1,0 +1,52 @@
+# Every variable of .env.example except the secrets, which are in secret.example.yaml. Meaning and
+# defaults are described there. Empty value = default.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: portal
+  namespace: prototypy
+data:
+  NODE_ENV: production
+  PORT: '3000'
+
+  # The domain of the prototypes, the only place to change it. Portal on portal.<domain>.
+  PROTOTYPE_DOMAIN: proto.rozekja.cz
+  PORTAL_HOST: ''
+
+  S3_ENDPOINT: https://s3.rozekja.cz
+  S3_REGION: garage
+  S3_BUCKET: prototypy
+  S3_CONNECTION_TIMEOUT_MS: '5000'
+  S3_REQUEST_TIMEOUT_MS: '30000'
+  SERVING_IDLE_TIMEOUT_MS: '60000'
+  # 1 h, like the timeouts of the HTTPRoute and of NPM (runbook 2.6): a 1 GB upload on a slow line.
+  UPLOAD_REQUEST_TIMEOUT_MS: '3600000'
+
+  # Same URL for the browser and the pod. TODO: the Keycloak address, it does not run yet.
+  OIDC_ISSUER: https://keycloak.rozekja.cz/realms/prototypy
+  OIDC_CLIENT_ID: portal
+
+  # Gmail with an app password. TODO: the Gmail address, the same in both.
+  SMTP_HOST: smtp.gmail.com
+  SMTP_PORT: '465'
+  SMTP_SECURE: 'true'
+  SMTP_USER: TODO@gmail.com
+  SMTP_FROM: TODO@gmail.com
+  NOTIFICATION_TIMEOUT_MS: '5000'
+
+  RESERVED_SUBDOMAINS: www portal api admin mail
+  ALLOWED_EXTENSIONS: html htm css js mjs json map txt xml webmanifest png jpg jpeg gif svg webp avif ico woff woff2 ttf otf mp4 webm mp3 pdf
+  MAX_ARCHIVE_BYTES: '1073741824'
+  MAX_ARCHIVE_ENTRIES: '20000'
+
+  # Empty: the check goes to https://<subdomain>.<domain>/ the way a visitor does (SVC-05).
+  AVAILABILITY_CHECK_BASE_URL: ''
+  AVAILABILITY_TIMEOUT_MS: '10000'
+
+  # The emptyDir of the Deployment, the root filesystem is read-only.
+  TMP_DIR: /tmp
+  # true only to demonstrate the simulated faults (AK-12, 13, 22, 26, 27).
+  DEMO_FAULTS: 'false'
+  # Must stay false, the app refuses to start with it and NODE_ENV=production.
+  AUTH_DEV_LOGIN: 'false'
+  FRONTEND_DIST_DIR: /app/frontend/dist

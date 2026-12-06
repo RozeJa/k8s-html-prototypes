@@ -114,6 +114,64 @@ services:
       timeout: 5s
       retries: 30
 
+  # Profile app: the production image against the services above, see README.
+  # Owns the network namespace of `app`, so the app sees Keycloak on localhost:8080 like the browser
+  # (KC_HOSTNAME), and stays up when `app` restarts.
+  app-net:
+    profiles: [app]
+    image: node:24-alpine
+    environment:
+      LISTEN_PORT: '8080'
+      TARGET: keycloak:8080
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - ./docker/app/forward.mjs:/forward.mjs:ro
+    command: ['node', '/forward.mjs']
+    init: true
+
+  app:
+    profiles: [app]
+    build: .
+    image: prototypy-portal:local
+    network_mode: service:app-net
+    depends_on:
+      app-net:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+      init-done:
+        condition: service_started
+    # Every variable from .env.example; `.env.app` (not in git) overrides them, e.g. RESERVED_SUBDOMAINS.
+    env_file:
+      - .env.example
+      - path: .env.app
+        required: false
+    # Takes precedence over both files: compose network addresses and paths inside the image.
+    # Not production, the app runs on plain HTTP here, production would force __Host- cookies.
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://prototypy:prototypy@postgres:5432/prototypy
+      S3_ENDPOINT: http://garage:3900
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
+      FRONTEND_DIST_DIR: /app/frontend/dist
+      TMP_DIR: /tmp
+    # The same limits as the pod in deploy/k8s/deployment.yaml.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    stop_grace_period: 2m
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3000/healthz']
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
 volumes:
   postgres-data:
   garage-meta:
