@@ -698,6 +698,8 @@ describe('hláška o smazání jen jednou (review F04)', () => {
     const { router } = await deleteFromList();
 
     await waitFor(() => expect(router.state.location.state).toBeNull());
+    // Router stav smaže hned, React překreslí až potom; kontrola bez čekání by nic neověřila.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(within(main()).getByRole('status')).toHaveTextContent('Prototyp demo-klient byl smazán.');
 
     await act(() => router.navigate('/historie'));
@@ -706,6 +708,28 @@ describe('hláška o smazání jen jednou (review F04)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     await within(main()).findByRole('row', { name: /^demo-b/ });
     expect(within(main()).queryByText(/byl smazán/)).not.toBeInTheDocument();
+  });
+
+  it('po přechodu na seznam je fokus na hlášce, ne na body (review F05)', async () => {
+    await deleteFromList();
+
+    const status = within(main()).getByRole('status');
+    await waitFor(() => expect(status).toHaveFocus());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(status).toHaveFocus();
+  });
+
+  it('hláška si fokus nevezme zpět, když se seznam po obnovení překreslí', async () => {
+    const listHold = deferred();
+    const { queryClient } = await deleteFromList(listHold.promise);
+    const row = within(main()).getByRole('row', { name: /^demo-b/ });
+    act(() => row.focus());
+
+    listHold.resolve();
+
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(row).toHaveFocus();
   });
 
   it('smazaný prototyp zmizí ze seznamu hned, ne až po jeho obnovení', async () => {

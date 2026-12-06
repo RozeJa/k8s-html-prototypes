@@ -54,6 +54,10 @@ export function monthOf(period: Period, months: MonthOption[]): MonthOption | un
 
 export const isInverted = ({ from, to }: Period) => !!from && !!to && from > to;
 
+/** Chromium hlásí hodnotu pole data po každé číslici roku (0002, 0020, 0202), takový rok je rozepsaný. */
+export const isUnfinished = ({ from, to }: Period) =>
+  [from, to].some((day) => !!day && parseInt(day, 10) < 1000);
+
 /** Hranice pro `GET /api/history`: den „do“ patří do období celý, `to` je půlnoc dne po něm. */
 export function periodQuery({ from, to }: Period): Pick<HistoryQuery, 'from' | 'to'> {
   return {

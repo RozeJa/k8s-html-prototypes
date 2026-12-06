@@ -1420,3 +1420,31 @@ rozhodnutí hlavního agenta.
 fond pro zápis); `requestTimeout` i pro zápis (useknul by velké soubory); vlastní
 `NodeHttpHandler` (import tranzitivního balíčku, totéž umí objekt voleb `requestHandler`).
 **Stav:** čeká na potvrzení
+
+## 2026-12-06 F05a Doladění historie a hlášky o smazání po review F05
+**Kdo:** fe-dev (doladění F05a)
+**Rozhodnutí:**
+- **Oprava záznamu „F05 Implementace historie nasazení a doplňků z review F04“:** tvrzení, že mutace
+  `useState` hlášky padla, neplatí. Test „hláška zůstane vidět“ kontroloval hlášku hned po smazání
+  stavu routeru, dřív než React překreslil, takže přímé čtení `location.state` prošlo. **Změněný
+  test:** po smazání stavu počká 50 ms v `act` a teprve pak hlášku hledá; s mutací teď padá.
+- Hláška „Prototyp X byl smazán.“ má `tabIndex=-1` a při připojení seznamu dostane fokus (ref a
+  efekt jen při připojení, ne inline callback ref: ten React 19 volá při každém překreslení a
+  bral by fokus zpět, test „hláška si fokus nevezme zpět“). Obrys `focusRing` jen přes
+  `:focus-visible`, stejně jako oblast výsledku v detailu: po smazání z klávesnice je vidět,
+  po kliknutí myší ho Chromium neukáže a čtečka hlášku stejně přečte.
+- Rok pod 1000 v poli data je rozepsaný (`isUnfinished` v `history/period.ts`): Chromium posílá
+  hodnotu po každé číslici roku (ověřeno v Chromiu: `0002`, `0020`, `0202`, `2026`). Stránka drží
+  vedle hodnot polí i poslední období bez rozepsaného roku a ptá se podle něj; chyba obráceného
+  období se při rozepsaném roku neukáže. Když uživatel nechá rok rozepsaný, zůstane předchozí
+  výsledek bez upozornění; rok před 1000 v historii portálu nedává smysl.
+- `setFullYear` v `midnight` zůstává, i když stránka rok pod 1000 už neposílá; `periodQuery` je
+  obecná funkce a hlídá ji jednotkový test (`period.test.ts`, rok 50).
+- Nové testy proti přeživším mutacím (každý ověřen vložením mutace a vrácením): `keepPreviousData`,
+  `min`/`max` polí data, barva části „neúspěšných“ (chyba i nula), `new Date(y, m, d)` místo
+  `setFullYear`, dotaz i chyba při rozepsaném roku, hranice 1000, fokus na hlášce.
+**Proč:** doporučení review F05.
+**Alternativy:** debounce polí data (zdrží i dopsané datum a rok 0202 by po pauze stejně odešel);
+fokus na nadpis stránky (čtečka by hlášku o smazání nepřečetla); obrys fokusu vždy (`:focus`),
+po kliknutí myší by rámoval hlášku bez důvodu.
+**Stav:** čeká na potvrzení

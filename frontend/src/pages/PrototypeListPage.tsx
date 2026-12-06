@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import {
   Alert,
   Box,
@@ -18,7 +18,7 @@ import { formatDateTime } from '../format';
 import { ExternalLink } from '../layout/ExternalLink';
 import { LoadAlert } from '../layout/LoadAlert';
 import { PageTitle } from '../layout/PageTitle';
-import { colors, fitColumn, fonts, monoCell } from '../theme';
+import { colors, fitColumn, focusRing, fonts, monoCell } from '../theme';
 
 /** Stav navigace z detailu po úspěšném smazání. */
 export interface DeletedState {
@@ -30,6 +30,10 @@ export function PrototypeListPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [deleted] = useState((location.state as DeletedState | null)?.deleted);
+  const deletedRef = useRef<HTMLDivElement>(null);
+
+  // Fokus z detailu spadl na body a vložený status s textem čtečka často neohlásí.
+  useEffect(() => deletedRef.current?.focus(), []);
 
   // Hláška patří jen k návratu ze smazání, po Zpět nebo obnovení stránky už ne.
   useEffect(() => {
@@ -53,7 +57,13 @@ export function PrototypeListPage() {
         </Typography>
       )}
       {deleted && (
-        <Alert severity="success" role="status" sx={{ mb: 2 }}>
+        <Alert
+          severity="success"
+          role="status"
+          tabIndex={-1}
+          ref={deletedRef}
+          sx={{ mb: 2, '&:focus-visible': focusRing }}
+        >
           Prototyp{' '}
           <Box component="span" sx={{ fontFamily: fonts.mono }}>
             {deleted}

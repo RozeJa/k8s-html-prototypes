@@ -59,3 +59,19 @@ Přepsat na `groupBy({ by: ['subdomain'] })`, chování beze změny.
 - `emptyTestBucket` v `harness/s3.ts` maže dávkou: klíč se zakázaným znakem by rozbil další testy.
 - `history.controller.ts`: zpětná kontrola data přes `Date.UTC` čte roky 0-99 jako 1900-1999
   (`from=0020-...` dá 400). Použít `setUTCFullYear` (review F05).
+
+## Převzato z review B03 kolo 3
+
+Ticket B03 byl puštěn po třetím vrácení. B07 opraví (každé testem; kód v `backend/src/checks`):
+1. [BLOKUJICI] Odpověď 422 vrací nejvýš prvních 100 chyb a na konci souhrnnou chybu
+   „… a dalších N chyb.“ (rule toho druhu, který převažuje, `file: null`). Kontrola sama počet chyb
+   omezí už při sběru, aby nedržela desítky tisíc objektů. Zapsat do decisions-log (FR-07 chce
+   všechny chyby najednou, omezení je kvůli NFR-04).
+2. `getFileNameLowLevel` dostane jen první extra pole 0x7075.
+3. Mez délky klíče snížit na 400 B (Garage s LMDB, ověřit v runbooku D01 `db_engine` na homelabu).
+4. Testy hranice rozpočtu adresáře (END_RECORD_BYTES, ZIP64_END_BYTES, `>` vs `>=`), hranice
+   zkrácení a nerozdělení páru surogátů ve zkrácené cestě.
+5. Runtime kontrola `typeof readEntryCursor === 'number'`, jinak výjimka.
+6. Hláška K2 u rozpočtu adresáře ať zmíní i komentáře a extra pole, ne jen délku jmen.
+Měření a reprodukce: /tmp/claude-1000/s/420581891915/scratchpad/review-b03-r3/ (big/ctrl-20k.zip,
+big/plain-20k.zip, big/crc-max.zip, scripts/measure2.js, gen-crc.js).

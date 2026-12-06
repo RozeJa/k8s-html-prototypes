@@ -3,7 +3,14 @@ import { Box, TextField, Typography } from '@mui/material';
 import { useHistory, useHistorySubdomains } from '../api/queries';
 import { plural } from '../format';
 import { HistoryTable } from '../history/HistoryTable';
-import { isInverted, monthOf, periodQuery, recentMonths, type Period } from '../history/period';
+import {
+  isInverted,
+  isUnfinished,
+  monthOf,
+  periodQuery,
+  recentMonths,
+  type Period,
+} from '../history/period';
 import { LoadAlert } from '../layout/LoadAlert';
 import { PageTitle } from '../layout/PageTitle';
 import { colors } from '../theme';
@@ -19,22 +26,30 @@ const native = { select: { native: true } } as const;
 export function HistoryPage() {
   const [months] = useState(() => recentMonths(new Date(), MONTHS));
   const [period, setPeriod] = useState<Period>(months[0].period);
+  // Poslední období bez rozepsaného roku; podle něj se ptá, aby při psaní roku zůstal výsledek.
+  const [queried, setQueried] = useState(period);
   const [subdomain, setSubdomain] = useState('');
-  const inverted = isInverted(period);
+  const inverted = !isUnfinished(period) && isInverted(period);
+  const queriedInverted = isInverted(queried);
   const subdomains = useHistorySubdomains();
   const history = useHistory(
-    { subdomain: subdomain || undefined, ...periodQuery(period) },
-    !inverted,
+    { subdomain: subdomain || undefined, ...periodQuery(queried) },
+    !queriedInverted,
   );
   const titleId = useId();
   const invertedId = useId();
+
+  const changePeriod = (next: Period) => {
+    setPeriod(next);
+    if (!isUnfinished(next)) setQueried(next);
+  };
 
   const dateField = (label: string, bound: keyof Period) => (
     <TextField
       type="date"
       label={label}
       value={period[bound]}
-      onChange={(event) => setPeriod({ ...period, [bound]: event.target.value })}
+      onChange={(event) => changePeriod({ ...period, [bound]: event.target.value })}
       error={inverted}
       slotProps={{
         htmlInput: {
@@ -59,7 +74,7 @@ export function HistoryPage() {
           label="Měsíc"
           value={monthOf(period, months)?.value ?? CUSTOM}
           onChange={(event) =>
-            setPeriod(months.find((m) => m.value === event.target.value)!.period)
+            changePeriod(months.find((m) => m.value === event.target.value)!.period)
           }
           slotProps={native}
           sx={{ width: 180 }}
@@ -100,7 +115,7 @@ export function HistoryPage() {
       {subdomains.isError && (
         <LoadAlert subject="Seznam subdomén" error={subdomains.error} stale={false} />
       )}
-      {!inverted && <HistoryResult history={history} labelledBy={titleId} />}
+      {!queriedInverted && <HistoryResult history={history} labelledBy={titleId} />}
     </>
   );
 }

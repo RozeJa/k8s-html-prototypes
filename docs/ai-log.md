@@ -372,3 +372,20 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
   implementátor v decisions-log uvedl jako zabitou (test kontroluje dřív, než React překreslí).
   Chromium posílá hodnotu pole data po každé číslici roku, rok 0020 pak backend odmítne a ukáže
   technickou hlášku.
+
+## 2026-12-06 B03 review kolo 3: VRACENO, ticket puštěn podle procesu
+
+- **Nález blokující:** stejná třída jako v kole 2. Oprava uzavřela velkou odpověď jen pro jména nad
+  1000 B; JSON escapuje řídicí znak na 6 znaků, takže 20 000 kratších jmen dá 70 000 chyb a
+  proces přes 1 GB RSS (pod cgroup 1 GB OOM kill).
+- Reviewer proti lokální Garage změřil, že LMDB omezuje klíč na 511 B (472-479 B nejde smazat).
+- **Rozhodnutí hlavního agenta:** po třetím vrácení se ticket pouští; nálezy převzal B07 jako
+  povinnou část (odpověď 422 se skládá právě tam), blokující nález s limitem 100 chyb.
+- Poznatek pro protokol: každé kolo review B03 našlo novou cestu ke stejné třídě chyb (vyčerpání
+  zdrojů škodlivým archivem), kterou testy psané podle zadání nemohly zachytit.
+
+## 2026-12-06 F05a doladění hotovo, commit
+
+- 271/271 FE testů. Agent v Chromiu přes Playwright potvrdil, že pole data opravdu posílá rok po
+  číslicích. Narazil na nástrahu React 19 (inline callback ref se volá při každém překreslení a bral by
+  fokus zpět) a pokryl ji testem. Bez dalšího review: schválený ticket, opravy pokryté testy a mutacemi.

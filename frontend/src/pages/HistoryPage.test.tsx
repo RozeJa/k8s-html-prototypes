@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { Action, HistoryEntry, HistoryResponse } from '../api/types';
 import { server } from '../test/server';
@@ -7,6 +7,7 @@ import { renderApp } from '../test/render';
 import { deferred } from '../test/deferred';
 import { historyEntry } from '../test/fixtures';
 import { ak18History, historyBackend } from '../test/history';
+import { historyResponse } from '../test/handlers';
 import { MONO } from '../test/uploadForm';
 
 // Testy běží v Europe/Prague (vite.config.ts). Hranice období jsou půlnoci místního času.
@@ -14,6 +15,7 @@ const PATH = '/historie';
 const NOVEMBER = new Date('2026-11-15T10:00:00Z');
 const OK = 'rgb(47, 107, 58)';
 const ERROR = 'rgb(180, 35, 24)';
+const MUTED = 'rgb(107, 103, 92)';
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 type User = ReturnType<typeof renderApp>['user'];
@@ -487,5 +489,107 @@ describe('stavy stránky', () => {
     await findTable();
     expect(bodyRows()).toHaveLength(4);
     expect(within(subdomainSelect()).getAllByRole('option').map((o) => o.textContent)).toEqual(['Všechny']);
+  });
+});
+
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+const yearOf = (iso: string | null) => (iso ? new Date(iso).getFullYear() : Infinity);
+
+describe('rok psaný po číslicích (review F05)', () => {
+  // Chromium hlásí hodnotu pole data po každé číslici roku. Backend roky pod 100 odmítne.
+  function strictBackend() {
+    const queries: URLSearchParams[] = [];
+    server.use(
+      http.get('/api/history', ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        queries.push(query);
+        if (yearOf(query.get('from')) < 100 || yearOf(query.get('to')) < 100) {
+          return HttpResponse.json({ message: 'Parametr from není platné datum.' }, { status: 400 });
+        }
+        return HttpResponse.json(historyResponse(ak18History, request));
+      }),
+    );
+    return queries;
+  }
+
+  it.each([
+    ['Od', fromField, '-11-10', '2026-11-09T23:00:00Z', '2026-11-30T23:00:00Z', 2],
+    ['Do', toField, '-11-20', '2026-10-31T23:00:00Z', '2026-11-20T23:00:00Z', 3],
+  ])('%s: nedopsaný rok dotaz nepošle, chybu neukáže a nechá předchozí výsledek', async (_, field, rest, from, to, rows) => {
+    historyBackend();
+    const queries = strictBackend();
+    renderApp(PATH);
+    await findTable();
+    await waitFor(() => expect(bodyRows()).toHaveLength(4));
+    const before = queries.length;
+
+    for (const year of ['0002', '0020', '0202']) {
+      fireEvent.change(field(), { target: { value: `${year}${rest}` } });
+      await settle();
+
+      expect(queries, year).toHaveLength(before);
+      expect(within(main()).queryByRole('alert'), year).not.toBeInTheDocument();
+      expect(within(main()).queryByText(/po jeho konci/), year).not.toBeInTheDocument();
+      expect(field(), year).not.toHaveAttribute('aria-invalid', 'true');
+      expect(bodyRows(), year).toHaveLength(4);
+      expect(await findSummary('4 změny, 1 neúspěšná')).toBeInTheDocument();
+    }
+
+    fireEvent.change(field(), { target: { value: `2026${rest}` } });
+
+    await waitFor(() => expectPeriod(queries.at(-1), from, to));
+    await waitFor(() => expect(bodyRows()).toHaveLength(rows));
+    expect(queries.filter((q) => yearOf(q.get('from')) < 1000 || yearOf(q.get('to')) < 1000)).toHaveLength(0);
+  });
+});
+
+describe('pojistky z review F05', () => {
+  it('při změně filtru zůstane do příchodu odpovědi předchozí výsledek, ne „Načítání…“', async () => {
+    const backend = historyBackend();
+    const hold = deferred();
+    server.use(
+      http.get('/api/history', async ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        backend.queries.push(query);
+        if (query.has('subdomain')) await hold.promise;
+        return HttpResponse.json(historyResponse(ak18History, request));
+      }),
+    );
+    const { user } = renderApp(PATH);
+    await findTable();
+    await waitFor(() => expect(within(subdomainSelect()).getAllByRole('option')).toHaveLength(4));
+
+    await choose(user, subdomainSelect(), 'demo-b');
+    await waitFor(() => expect(backend.last()?.get('subdomain')).toBe('demo-b'));
+
+    expect(within(main()).queryByText('Načítání…')).not.toBeInTheDocument();
+    expect(bodyRows()).toHaveLength(4);
+    hold.resolve();
+    await waitFor(() => expect(bodyRows()).toHaveLength(1));
+  });
+
+  it('kalendář nedovolí obrácené období: Od má max podle Do a Do min podle Od', async () => {
+    historyBackend();
+    const { user } = renderApp(PATH);
+    await findTable();
+
+    expect(fromField()).toHaveAttribute('max', '2026-11-30');
+    expect(toField()).toHaveAttribute('min', '2026-11-01');
+
+    await choose(user, monthSelect(), 'říjen 2026');
+
+    expect(fromField()).toHaveAttribute('max', '2026-10-31');
+    expect(toField()).toHaveAttribute('min', '2026-10-01');
+  });
+
+  it.each([
+    [4, 1, '1 neúspěšná', ERROR],
+    [3, 0, '0 neúspěšných', MUTED],
+  ])('souhrn %i změn: část „%s“ má barvu chyby, jen když nějaká je', async (total, failed, part, color) => {
+    respond({ entries: entries(total, failed), summary: { total, failed } });
+    renderApp(PATH);
+    await findTable();
+
+    expect(getComputedStyle(within(main()).getByText(part)).color).toBe(color);
   });
 });

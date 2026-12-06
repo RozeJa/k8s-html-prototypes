@@ -44,3 +44,17 @@ a cesty `..` a `/` vyrobit ručně sestaveným ZIPem (běžné knihovny je nezap
 - Velikost písmen u `index.html` a zpětná lomítka v cestách ze ZIPů z Windows: zadání neříká,
   rozhodnout a zapsat do `decisions-log.md`.
 - Pořadí chyb deterministické.
+
+## Review
+
+- Kolo 1: VRACENO (OOM při milionech položek, řídicí znaky, duplicity, lokální hlavičky, mezery v testech).
+- Kolo 2: VRACENO (kvadratický Set u jmen nad 16 383 znaků, U+FFFE/U+FFFF).
+- Kolo 3: VRACENO, ticket se podle procesu pouští s připomínkami. Nevyřešené nálezy převzal B07:
+  1. [BLOKUJICI] Počet chyb ani velikost odpovědi 422 nemají mez: 41,5 MB ZIP s 19 999 jmény
+     s řídicími znaky dá 69 996 chyb, `JSON.stringify` spadne a proces má 1,4 GB RSS.
+  2. Extra pole 0x7075 opakované v jedné položce: 62 MB ZIP v rozpočtu zabere 38 s CPU.
+  3. Lokální Garage (LMDB) má mez klíče 511 B: klíč 472-479 B nejde smazat, od 480 B selže PUT.
+     Mez cesty 1000 B je tedy příliš vysoko.
+  4. Mezery v testech u hranice rozpočtu adresáře a zkrácení cesty (surogátní pár).
+  5. Interní `readEntryCursor` yauzl bez runtime kontroly typu.
+  6. Velký komentář položky vyčerpá rozpočet adresáře se zavádějící hláškou.
