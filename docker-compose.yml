@@ -1,0 +1,121 @@
+# Local services for development and integration tests. All credentials are fixed dev values.
+name: prototypy
+
+x-garage-env: &garage-env
+  S3_ACCESS_KEY_ID: GK5949f0d9d89ae25032ff0e13
+  S3_SECRET_ACCESS_KEY: 2dde31e736e8f9d7dd09a47b3255806ac74313d5ff9d90830437ca5ce5f0a9ec
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_USER: prototypy
+      POSTGRES_PASSWORD: prototypy
+      POSTGRES_DB: prototypy
+    ports:
+      - '127.0.0.1:5433:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'prototypy', '-d', 'prototypy']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  garage:
+    image: dxflrs/garage:v2.6.0
+    ports:
+      - '127.0.0.1:3900:3900'
+    volumes:
+      - ./docker/garage/garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    healthcheck:
+      test: ['CMD', '/garage', 'status']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # The Garage image has no shell, so the setup runs from a Node container against the admin API.
+  garage-init:
+    image: node:24-alpine
+    depends_on:
+      garage:
+        condition: service_healthy
+    environment:
+      <<: *garage-env
+      GARAGE_ADMIN_URL: http://garage:3903
+      GARAGE_ADMIN_TOKEN: garage-dev-admin-token
+      BUCKETS: prototypes prototypes-test
+    volumes:
+      - ./docker/garage/init.mjs:/init.mjs:ro
+    command: ['node', '/init.mjs']
+    restart: 'no'
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ['start-dev', '--import-realm']
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: 'true'
+      # Same issuer for the browser and the app running on the host.
+      KC_HOSTNAME: http://localhost:8080
+    ports:
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - ./deploy/keycloak/realm-prototypy.json:/opt/keycloak/data/import/realm-prototypy.json:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  keycloak-init:
+    image: node:24-alpine
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KC_ADMIN: admin
+      KC_ADMIN_PASSWORD: admin
+      OIDC_CLIENT_SECRET: portal-dev-secret
+    volumes:
+      - ./docker/keycloak/init.mjs:/init.mjs:ro
+    command: ['node', '/init.mjs']
+    restart: 'no'
+
+  # Compose treats an exited container as a failure unless something depends on it with
+  # service_completed_successfully, so `up -d` and `up --wait` return only after both inits succeed.
+  init-done:
+    image: node:24-alpine
+    depends_on:
+      garage-init:
+        condition: service_completed_successfully
+      keycloak-init:
+        condition: service_completed_successfully
+    command: ['sleep', 'infinity']
+    init: true
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-data:
+  garage-meta:
+  garage-data:

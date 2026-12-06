@@ -58,3 +58,7 @@ Integrační testy bodů 2 až 5. Konfigurace: test výchozích hodnot a rozděl
   `http://localhost:8080/realms/prototypy` stačí. Kontejnerizovanou aplikaci řeší D01.
 - `sizeBytes` jako `BigInt` v Prisma, do JSON jako číslo.
 - TRUNCATE trigger nezablokuje, testy ho smí použít pro úklid.
+
+- Kolo 1: VRACENO. Blokující: `docker compose up -d --wait` vždy kód 1 a nečeká na keycloak-init.
+- Kolo 2: SCHVALENO. Nevyřešené doporučení: trigger aktuální verze nehlídá změnu
+  `Version.prototypeId` (aplikace verze mezi prototypy nepřesouvá).

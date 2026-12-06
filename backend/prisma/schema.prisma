@@ -1,0 +1,83 @@
+// Data model per T5 chapter 5. Enum values are kept exactly as in the specification.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PrototypeState {
+  AKTIVNI
+  SMAZANY
+}
+
+enum Action {
+  NOVY_PROTOTYP
+  NOVA_VERZE
+  NAVRAT_VERZE
+  SMAZANI
+}
+
+enum Outcome {
+  USPECH
+  NEUSPECH
+}
+
+model Prototype {
+  id                String         @id @default(uuid()) @db.Uuid
+  // Unique only among AKTIVNI prototypes (S3): a partial index in SQL migration, Prisma cannot express it.
+  subdomain         String
+  state             PrototypeState @default(AKTIVNI)
+  // A trigger in SQL migration checks that the version belongs to this prototype.
+  currentVersionId  String?        @unique @db.Uuid
+  currentVersion    Version?       @relation("CurrentVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+  lastVersionNumber Int            @default(0)
+  createdBy         String
+  createdAt         DateTime       @default(now())
+  deletedAt         DateTime?
+
+  versions Version[]      @relation("PrototypeVersions")
+  history  HistoryEntry[]
+}
+
+model Version {
+  id          String    @id @default(uuid()) @db.Uuid
+  prototypeId String    @db.Uuid
+  prototype   Prototype @relation("PrototypeVersions", fields: [prototypeId], references: [id])
+  number      Int
+  storagePath String
+  description String?   @db.VarChar(500)
+  sizeBytes   BigInt
+  fileCount   Int
+  uploadedBy  String
+  uploadedAt  DateTime  @default(now())
+
+  currentOf Prototype? @relation("CurrentVersion")
+
+  // number >= 1: a check constraint in SQL migration.
+  @@unique([prototypeId, number])
+}
+
+// Append-only (NFR-05): a trigger in SQL migration rejects UPDATE and DELETE.
+model HistoryEntry {
+  id            String    @id @default(uuid()) @db.Uuid
+  time          DateTime  @default(now())
+  user          String
+  prototypeId   String    @db.Uuid
+  prototype     Prototype @relation(fields: [prototypeId], references: [id])
+  // Copy, so the entry stays readable after the subdomain is reused.
+  subdomain     String
+  action        Action
+  // References the version only by number, a failed version is deleted.
+  versionNumber Int?
+  outcome       Outcome
+  error         String?
+
+  @@index([time])
+  @@index([subdomain])
+}

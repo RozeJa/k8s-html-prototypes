@@ -1,0 +1,122 @@
+export interface AppConfig {
+  nodeEnv: string;
+  port: number;
+  prototypeDomain: string;
+  /** Default `portal.<prototypeDomain>`. */
+  portalHost: string;
+  databaseUrl: string;
+  s3: {
+    endpoint: string;
+    region: string;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+  };
+  oidc: { issuer: string; clientId: string; clientSecret: string };
+  sessionSecret: string;
+  /** `host: null` = e-mails are only logged. */
+  smtp: {
+    host: string | null;
+    port: number;
+    secure: boolean;
+    user: string | null;
+    password: string | null;
+    from: string | null;
+  };
+  /** `null` = Slack messages are only logged. */
+  slackWebhookUrl: string | null;
+  reservedSubdomains: string[];
+  allowedExtensions: string[];
+  maxArchiveBytes: number;
+  availabilityCheckBaseUrl: string | null;
+  availabilityTimeoutMs: number;
+  demoFaults: boolean;
+  authDevLogin: boolean;
+}
+
+const DEFAULT_RESERVED_SUBDOMAINS = 'www portal api admin mail';
+const DEFAULT_ALLOWED_EXTENSIONS =
+  'html htm css js mjs json map txt xml webmanifest png jpg jpeg gif svg webp avif ico woff woff2 ttf otf mp4 webm mp3 pdf';
+const MIN_SESSION_SECRET_LENGTH = 32;
+
+/** Reads and validates the environment, throws an error naming every missing or invalid variable. */
+export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
+  const errors: string[] = [];
+
+  // An empty value counts as unset, .env.example has empty lines.
+  const optional = (name: string): string | null => env[name]?.trim() || null;
+  const required = (name: string): string => {
+    const value = optional(name);
+    if (value === null) errors.push(`${name} is required`);
+    return value ?? '';
+  };
+  const int = (name: string, fallback: number): number => {
+    const value = optional(name);
+    if (value === null) return fallback;
+    if (!/^\d+$/.test(value)) {
+      errors.push(`${name} must be a non-negative integer, got "${value}"`);
+      return fallback;
+    }
+    return Number(value);
+  };
+  const bool = (name: string): boolean => {
+    const value = optional(name);
+    if (value === null || value === 'false') return false;
+    if (value === 'true') return true;
+    errors.push(`${name} must be true or false, got "${value}"`);
+    return false;
+  };
+  // Lower case, because subdomains and extensions are compared case-insensitively (K4, NFR-07).
+  const list = (name: string, fallback: string): string[] =>
+    (optional(name) ?? fallback).toLowerCase().split(/\s+/).filter(Boolean);
+
+  const prototypeDomain = required('PROTOTYPE_DOMAIN');
+  const smtpSecure = bool('SMTP_SECURE');
+  const config: AppConfig = {
+    nodeEnv: optional('NODE_ENV') ?? 'development',
+    port: int('PORT', 3000),
+    prototypeDomain,
+    portalHost: optional('PORTAL_HOST') ?? `portal.${prototypeDomain}`,
+    databaseUrl: required('DATABASE_URL'),
+    s3: {
+      endpoint: required('S3_ENDPOINT'),
+      region: optional('S3_REGION') ?? 'garage',
+      bucket: required('S3_BUCKET'),
+      accessKeyId: required('S3_ACCESS_KEY_ID'),
+      secretAccessKey: required('S3_SECRET_ACCESS_KEY'),
+    },
+    oidc: {
+      issuer: required('OIDC_ISSUER'),
+      clientId: required('OIDC_CLIENT_ID'),
+      clientSecret: required('OIDC_CLIENT_SECRET'),
+    },
+    sessionSecret: required('SESSION_SECRET'),
+    smtp: {
+      host: optional('SMTP_HOST'),
+      port: int('SMTP_PORT', smtpSecure ? 465 : 587),
+      secure: smtpSecure,
+      user: optional('SMTP_USER'),
+      password: optional('SMTP_PASSWORD'),
+      from: optional('SMTP_FROM'),
+    },
+    slackWebhookUrl: optional('SLACK_WEBHOOK_URL'),
+    reservedSubdomains: list('RESERVED_SUBDOMAINS', DEFAULT_RESERVED_SUBDOMAINS),
+    allowedExtensions: list('ALLOWED_EXTENSIONS', DEFAULT_ALLOWED_EXTENSIONS)
+      .map((ext) => ext.replace(/^\.+/, ''))
+      .filter(Boolean),
+    maxArchiveBytes: int('MAX_ARCHIVE_BYTES', 1024 ** 3),
+    availabilityCheckBaseUrl: optional('AVAILABILITY_CHECK_BASE_URL'),
+    availabilityTimeoutMs: int('AVAILABILITY_TIMEOUT_MS', 10000),
+    demoFaults: bool('DEMO_FAULTS'),
+    authDevLogin: bool('AUTH_DEV_LOGIN'),
+  };
+
+  if (config.sessionSecret && config.sessionSecret.length < MIN_SESSION_SECRET_LENGTH)
+    errors.push(`SESSION_SECRET must have at least ${MIN_SESSION_SECRET_LENGTH} characters`);
+  if (config.smtp.host && !config.smtp.from) errors.push('SMTP_FROM is required with SMTP_HOST');
+  if (config.authDevLogin && config.nodeEnv === 'production')
+    errors.push('AUTH_DEV_LOGIN must not be enabled with NODE_ENV=production');
+
+  if (errors.length) throw new Error(`Invalid configuration:\n- ${errors.join('\n- ')}`);
+  return config;
+}

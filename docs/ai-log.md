@@ -110,3 +110,8 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
 - Reviewer si ve scratch kopii napsal test uploadu ve stylu F03 (soubor 3 MB přes XHR) a ověřil, že
   infrastruktura funguje; zároveň zjistil, že MSW nepouští průběžné události nahrávání. Hlavní agent
   to zapsal do decisions-log, aby s tím F03 nepočítal.
+
+## 2026-12-06 B01 review kolo 2: SCHVALENO
+
+- Reviewer mutačně ověřil všechny DB pojistky (odebrání každé shodí aspoň jeden test) a selhání initu
+  v izolovaném compose projektu, aby nezasáhl hlavní stack.

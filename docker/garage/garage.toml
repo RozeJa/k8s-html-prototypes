@@ -1,0 +1,17 @@
+# Local development only. The secrets below are fixed dev values, never used in production.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "lmdb"
+replication_factor = 1
+
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+rpc_secret = "4d441d3d798f625af8dc0a3746af3244d89626d0cc15c03a992635a97e398abc"
+
+[s3_api]
+s3_region = "garage"
+api_bind_addr = "[::]:3900"
+
+[admin]
+api_bind_addr = "[::]:3903"
+admin_token = "garage-dev-admin-token"
