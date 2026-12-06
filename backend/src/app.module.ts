@@ -4,11 +4,13 @@ import { ChecksModule } from './checks/checks.module';
 import { ConfigModule } from './config/config.module';
 import { HealthController } from './health/health.controller';
 import { PrismaModule } from './prisma/prisma.module';
+import { PrototypeSite } from './site/prototype-site';
 import { SiteMiddleware } from './site/site.middleware';
+import { StorageModule } from './storage/storage.module';
 
 @Module({
-  imports: [ConfigModule, PrismaModule, AuthModule, ChecksModule],
+  imports: [ConfigModule, PrismaModule, AuthModule, ChecksModule, StorageModule],
   controllers: [HealthController],
-  providers: [SiteMiddleware],
+  providers: [SiteMiddleware, PrototypeSite],
 })
 export class AppModule {}

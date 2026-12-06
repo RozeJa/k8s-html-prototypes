@@ -14,6 +14,9 @@ export interface AppConfig {
     bucket: string;
     accessKeyId: string;
     secretAccessKey: string;
+    connectionTimeoutMs: number;
+    /** How long S3 may stay silent before a request fails, so a dead S3 cannot hang a deploy. */
+    requestTimeoutMs: number;
   };
   oidc: { issuer: string; clientId: string; clientSecret: string };
   sessionSecret: string;
@@ -92,6 +95,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       bucket: required('S3_BUCKET'),
       accessKeyId: required('S3_ACCESS_KEY_ID'),
       secretAccessKey: required('S3_SECRET_ACCESS_KEY'),
+      connectionTimeoutMs: int('S3_CONNECTION_TIMEOUT_MS', 5000),
+      requestTimeoutMs: int('S3_REQUEST_TIMEOUT_MS', 30000),
     },
     oidc: {
       issuer: required('OIDC_ISSUER'),

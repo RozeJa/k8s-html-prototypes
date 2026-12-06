@@ -389,3 +389,13 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
 - 271/271 FE testů. Agent v Chromiu přes Playwright potvrdil, že pole data opravdu posílá rok po
   číslicích. Narazil na nástrahu React 19 (inline callback ref se volá při každém překreslení a bral by
   fokus zpět) a pokryl ji testem. Bez dalšího review: schválený ticket, opravy pokryté testy a mutacemi.
+
+## 2026-12-06 B04 review kolo 2: SCHVALENO; commity B03 až B06
+
+- Reviewer změřil, že 200 nečtoucích spojení na velký soubor vyřadí obsluhu všech prototypů a od
+  ~170 zahltí i samotnou Garage, takže oddělený čtecí klient nasazení nechrání, jak tvrdil
+  decisions-log. Plná oprava v aplikaci není možná (limit spojení patří na Gateway).
+- **Rozhodnutí hlavního agenta:** riziko přijato (školní prototyp, malý tým, zadání nemá NFR na
+  odolnost), do runbooku D01; částečné zmírnění v B04a.
+- B03 až B06 vznikaly souběžně ve sdílených souborech. Commity rozděleny po řádcích (git
+  update-index s mezilehlými verzemi souborů), aby každý commit nesl jen svůj ticket.

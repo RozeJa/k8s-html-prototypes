@@ -37,3 +37,11 @@ Endpointy nahrání a nasazení.
 ## Testy (píšou se první)
 
 Integrační: data založená přímo v DB a v testovacím bucketu, požadavky s hlavičkou Host.
+
+## Review
+
+- Kolo 1: VRACENO (socket SDK obsazený navždy po přerušeném požadavku, chybějící timeouty S3,
+  pozdní chyba proudu, writtenKeys, znaky mimo XML 1.0).
+- Kolo 2: SCHVALENO s doporučeními, řeší doladění B04a: obsluha při klientovi, který nečte,
+  `maxAttempts: 1` u čtecího klienta, testy HEAD a odchodu uprostřed těla. Přijaté riziko: pomalé
+  čtení (200 spojení) vyřadí obsluhu i nasazení; plná ochrana je limit spojení na Gateway (D01 runbook).
