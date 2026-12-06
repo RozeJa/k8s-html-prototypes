@@ -1,14 +1,21 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, type TestingModuleBuilder } from '@nestjs/testing';
+import request from 'supertest';
+import type TestAgent from 'supertest/lib/agent';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import type { AppConfig } from '../../src/config/config';
 import { APP_CONFIG } from '../../src/config/config.module';
+import { portalHost, resolveUser, type TestUser, type TestUserLogin } from './auth';
 
 export interface TestApp {
   app: NestExpressApplication;
   /** Base URL of the real HTTP server, e.g. `http://127.0.0.1:41234`. */
   url: string;
+  /** Agent sending `Host: PORTAL_HOST`, without a session. */
+  portal(): TestAgent;
+  /** Agent sending `Host: PORTAL_HOST` with a session of `user` from `/auth/dev-login`. */
+  loginAs(user?: TestUser | TestUserLogin): Promise<TestAgent>;
   close(): Promise<void>;
 }
 
@@ -26,5 +33,16 @@ export async function createTestApp(
   await app.listen(0, '127.0.0.1');
   const url = await app.getUrl();
   app.get<AppConfig>(APP_CONFIG).availabilityCheckBaseUrl = url;
-  return { app, url, close: () => app.close() };
+
+  const portal = () => request.agent(url).host(portalHost);
+  const loginAs = async (user: TestUser | TestUserLogin = 'jnovak') => {
+    const agent = portal();
+    await agent
+      .get('/auth/dev-login')
+      .query({ ...resolveUser(user) })
+      .redirects(0)
+      .expect(302);
+    return agent;
+  };
+  return { app, url, portal, loginAs, close: () => app.close() };
 }

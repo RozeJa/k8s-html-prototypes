@@ -422,3 +422,224 @@ redirect URI stejně ověřuje proti registrovanému seznamu.
   formulář Keycloaku jako prohlížeč), `startApp()` přesunutý z `config.int-spec.ts` do `harness/process.ts`.
 - Bod 1 testy pokrývají celou výměnu kódu proti Keycloaku z compose (účet `jnovak`), ne jen přesměrování.
 **Stav:** čeká na potvrzení
+
+## 2026-12-06 F03 Rozhraní komponenty Průběh a výsledek nasazení (použije F04)
+**Kdo:** fe-dev
+**Rozhodnutí:** `DeployProgress` v `frontend/src/deploy/DeployProgress.tsx`:
+```ts
+interface DeployProgressProps {
+  result?: DeployResult;                        // dokud chybí, nasazení probíhá
+  upload?: { loaded: number; total: number };   // bajty archivu, bez nich neurčitá linka
+}
+```
+- Kořen je `section` s `aria-label="Průběh a výsledek nasazení"` (role `region`).
+- Bez `result`: text „Probíhá nasazení“, `LinearProgress` (role `progressbar`, určitý podle `upload`,
+  jinak neurčitý) a čas od připojení komponenty ve tvaru `m:ss` (`0:03`, `1:05`). Čas měří
+  komponenta sama, volající ji připojí v okamžiku odeslání (nový pokus = nový `key`).
+- S `result`: nadpis `h2` jednou větou. `USPECH`: `NOVY_PROTOTYP` „Nasazeno“, `NOVA_VERZE`
+  „Nasazeno, verze N“, `NAVRAT_VERZE` „Aktuální je verze N“ (N = `versionNumber`). `NEUSPECH`:
+  `NOVY_PROTOTYP` a `NOVA_VERZE` „Nasazení se nezdařilo“, `NAVRAT_VERZE` „Návrat na verzi N se
+  nezdařil“, `SMAZANI` „Smazání se nezdařilo“, pod nadpisem `error` tak, jak přišel. `SMAZANI` s
+  `USPECH` F04 nezobrazuje (přejde na seznam), komponenta pro ni napíše „Prototyp smazán“.
+- Odkaz na prototyp, kdykoli je `url` vyplněná (i u neúspěšné nové verze, stará verze běží):
+  text adresy v mono, `target="_blank"`, `rel="noopener noreferrer"`.
+- Každé varování z `warnings` jako `Alert severity="warning"`, i u `USPECH`.
+- Log kroků: `ol` s `aria-label="Kroky nasazení"`, položka = číslo `01`, název kroku, stav `ok`
+  (barva `ok`) nebo `chyba` (barva `error`), pod ním `detail`. Vše v IBM Plex Mono, pořadí z odpovědi.
+- Odkaz „Detail prototypu“ není součást komponenty, přidává ho stránka (F04 na detailu nepotřebuje).
+**Proč:** jedna komponenta pro všechny akce, stav odvozený z jediné hodnoty `result` místo
+příznaků. Věty podle UC-01 a UC-02 krok 8 a ticketu F04.
+**Alternativy:** prop `startedAt` místo měření od připojení (volající by musel držet čas); text
+„Probíhá nasazení“ podle akce (F04 ho může přidat volitelným propem, až ho bude potřebovat u smazání).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 F03 Formuláře nahrání: podoba, kterou testy vyžadují
+**Kdo:** fe-dev
+**Rozhodnutí:**
+- Pole: textové pole „Subdoména“ s příponou `.<domain>` z `/api/config` v mono (jen nový prototyp),
+  vstup souboru s přístupným jménem „Archiv“ a `accept` s `.zip`, zóna s textem „Přetáhněte .zip
+  nebo vyberte soubor“ (přetažení i dialog), po výběru název a velikost (`formatSize`) v mono.
+  „Popis změny“ víceřádkový s počítadlem `n / 500` a tvrdým limitem `maxDescriptionLength`
+  (delší vložený text se ořízne). Tlačítko „Nasadit“.
+- „Nasadit“ je neaktivní bez archivu a u nového prototypu i bez subdomény, a po dobu požadavku.
+- FE subdoménu nekontroluje ani neupravuje (`Demo_Klient` jde na backend, chyby vrátí kontrola
+  najednou). Prázdný popis se neposílá, `simulate` jen při jiné volbě než „Žádná“.
+- Stránka nové verze subdoménu jen zobrazí (`demo-klient.<domain>`), načte ji z
+  `GET /api/prototypes/:id`; `404` ukáže `Alert` s hláškou z backendu a žádný formulář.
+- Odeslání přes `XMLHttpRequest` s `X-Portal-Request: 1`. Při odeslání se pod formulářem připojí
+  `DeployProgress`. `401` přesměruje na `/auth/login` jako API klient, výpadek spojení ukáže
+  „Server je nedostupný.“ (stejně jako `errorText`).
+- `200 USPECH`: formulář zmizí (aby nešel odeslat znovu), zůstane výsledek a odkaz „Detail
+  prototypu“ na `/prototypy/<prototypeId>`. `200 NEUSPECH`: výsledek pod formulářem, formulář zůstane
+  vyplněný včetně souboru k novému pokusu, odkaz na detail jen u úspěchu.
+- `422`: průběh zmizí, nad seznamem počet (`plural`, „Kontrola neprošla: 4 chyby“), seznam
+  `aria-label="Chyby kontroly"`, v položce kód pravidla v mono rámečku, soubor v mono (je-li),
+  hláška. Subdoména a popis zůstanou, výběr souboru se vyprázdní včetně `input.value` (FR-07).
+  Chyby zmizí při dalším odeslání.
+- `503` a `400`: `Alert` s hláškou z odpovědi, formulář zůstane vyplněný včetně souboru (soubor
+  za chybou nemůže, nový výběr by byl zbytečný).
+- Simulace: při `demoFaults` skupina přepínačů „Simulace chyby“ (role `radiogroup`) s volbami
+  „Žádná“ (výchozí), „Nedostupnost“, „Chyba zápisu“, vizuálně oddělená jako ladicí. „Chyba mazání“
+  u nahrání nemá smysl, nabízí ji až F04.
+- Sdílené pomocníky testů: `src/test/uploadForm.ts` (dotazy na formulář, `configWith`,
+  `preventExternalNavigation`), `src/test/deferred.ts` (handler drží odpověď), `zipFile()` a výsledek
+  `newVersionHistoryFailed` (varování SVC-08) ve `fixtures.ts`.
+**Proč:** ticket a design určují obsah, ne texty, přístupnost a chování po výsledku. Skrytí formuláře
+po úspěchu brání druhému odeslání, které by u nového prototypu skončilo chybou S3.
+**Alternativy:** formulář po úspěchu nechat a vyprázdnit (svádí k opakovanému nasazení); kontrola
+S1 už ve FE (zdvojení pravidla, backend stejně vrací všechny chyby najednou).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B02 Implementace přihlášení a ochrany portálu
+**Kdo:** be-dev
+**Rozhodnutí:**
+- Rozlišení podle Host: `resolveSite()` v `backend/src/site/site.ts` (Host bez portu, malá písmena)
+  vrací `portal`, `prototype` (přesně jeden label před `.<PROTOTYPE_DOMAIN>`) nebo `unknown`.
+  `SiteMiddleware` je první krok každého požadavku, registruje ho `configureApp` přes `app.use`
+  před inicializací kontrolerů. `/healthz` odpoví na každém hostu (test B01), portál jde do
+  `PortalGate`, ostatní hosty `404` a na kontrolery portálu nikdy nedojdou. B04 napojí obsluhu
+  prototypů do větve pro `prototype` v `SiteMiddleware`. Prototyp tím nemůže mít soubor `/healthz`.
+- Middleware přes `MiddlewareConsumer` zamítnut: Nest ho připojí přes `app.use(cesta, ...)`
+  a Express pak z `req.path` ubere připojenou část.
+- `PortalGate` povoluje bez session jen `/auth/*` a `/assets/*`, vše ostatní ji vyžaduje (výchozí
+  zákaz). Bez session `/api/*` a jiné než `GET`/`HEAD` dostanou `401 {"message":"Nepřihlášen"}`,
+  `GET`/`HEAD` mimo `/api` `302 /auth/login`. Prefixy se porovnávají malými písmeny, router Expressu
+  totiž cesty porovnává bez ohledu na velikost a `POST /API/prototypes` by jinak kontrolu obešel.
+- `X-Portal-Request: 1` se vyžaduje u všech měnících požadavků na hostu portálu, tedy i u
+  `POST /auth/logout` (rozšíření `api.md`). Jinak by prototyp na sesterské subdoméně mohl uživatele
+  odhlásit obyčejným formulářem. FE hlavičku u všech ne-GET požadavků posílá.
+- Session i krátká cookie přihlášení jsou JWE (`dir`, `A256GCM`), klíč je SHA-256 ze `SESSION_SECRET`,
+  `aud` nese účel (`session`, `login`), aby cookie přihlášení neprošla jako session. Cookie přihlášení
+  `portal_login` (na HTTPS `__Host-portal_login`) platí 10 minut a callback ji smaže vždy.
+- Discovery OIDC proběhne líně při prvním přihlášení a po chybě se zkusí znovu, aplikace tak
+  nastartuje a odpovídá na `/healthz` i při výpadku Keycloaku. Nedostupný IdP: `/auth/login` vrátí
+  `503`, odhlášení `logoutUrl: null`. `allowInsecureRequests` jen pro issuer na `http:`. Scope
+  `openid profile email`.
+- Neúspěšný callback (chybí cookie přihlášení, jiný `state`, chyba nebo zrušení u IdP) vrací `400`
+  s krátkou českou stránkou a odkazem na `/auth/login`. Ne přesměrování, se živou SSO session
+  Keycloaku by vznikla smyčka.
+- ID token bez `preferred_username` přihlášení odmítne, chybějící `name` nahradí login, chybějící
+  `email` prázdný řetězec (Q-B02-4). Stejně dev-login, ten bez `login` vrací `400`.
+- `FRONTEND_DIST_DIR` se převede na absolutní cestu, start selže, když v adresáři chybí `index.html`.
+  Assety mají `Cache-Control: public, max-age=31536000, immutable` (názvy z `vite build` nesou hash).
+  Soubory z kořene výstupu (`mockServiceWorker.js`) se neservírují, cesta mimo `/assets` je SPA.
+**Proč:** zadání určuje chování, ne tyto podrobnosti; výchozí zákaz a hlavička u odhlášení snižují
+riziko od cizího HTML na sesterských subdoménách (plán, Bezpečnost).
+**Alternativy:** hlavička jen na `/api/*` přesně podle `api.md`; discovery při startu (výpadek IdP
+by shodil start podu).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B03 Knihovna pro čtení ZIPu: yauzl
+**Kdo:** be-dev
+**Rozhodnutí:** `yauzl` 3.4.0 (vydán 2026-06, jediná závislost `pend`) a `@types/yauzl` 3.4.0.
+Testy B03 ho nepotřebují, nainstaluje ho implementace (`package.json` je teď součástí diffu B02).
+Otevírat s `lazyEntries: true`, `decodeStrings: false` a jméno dekódovat přes
+`yauzl.getFileNameLowLevel(flags, fileNameRaw, extraFields, false)`. S výchozím `decodeStrings: true`
+yauzl sám odmítne první `..` nebo absolutní cestu chybou celého archivu: nevrátily by se všechny
+chyby najednou ani jméno souboru pro K6. `strictFileNames: false` zároveň převede `\` na `/`.
+**Proč:** čte náhodným přístupem přes deskriptor jen centrální adresář, K1-K6 tak nečtou data
+souborů ani u 1 GB. Pro B07 umí proudově číst jednotlivé položky (`openReadStream`) s kontrolou
+skutečné velikosti proti deklarované (`validateEntrySizes`), podporuje ZIP64. Ověřeno na fixturách
+testů (`buildZip`, `withDeclaredSize`): `../`, `/`, `\`, symlink, diakritika, useknutý archiv
+i poškozený centrální adresář se čtou nebo hlásí podle očekávání.
+**Alternativy:** `adm-zip` (načte celý archiv do paměti), `unzipper` (čte proudově lokální hlavičky,
+nespolehlivé s data descriptorem), `node-stream-zip` (méně kontrol), `fflate` (v paměti, zůstává jen
+pro sestavení ZIPů v testech).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B03 Pravidla kontroly, která zadání neurčuje
+**Kdo:** be-dev
+**Rozhodnutí:**
+- **Velikost písmen u `index.html`:** K3 chce v kořeni přesně `index.html`. `Index.html`,
+  `INDEX.HTML` i `index.htm` neprojdou. Obsluha prototypů (FR-09) vrací pro `/` klíč `index.html`
+  a klíče S3 rozlišují velikost písmen, jinak by kontrola prošla a test dostupnosti selhal.
+- **Zpětná lomítka:** `\` v cestě je oddělovač (starší nástroje na Windows), převede se na `/` před
+  všemi pravidly a chyby hlásí cestu s `/`. B07 ukládá pod stejně převedené klíče. Jinak by
+  `..\x.html` obešel K6 a `node_modules\x.js` K5.
+- **Pořadí chyb:** archiv podle pravidla K1-K6, v rámci pravidla podle cesty (porovnání po kódových
+  jednotkách), nezávisle na pořadí položek v archivu. Subdoména S1-S3. B07 spojí chyby subdomény
+  před chyby archivu (pořadí polí formuláře). AK-07 vyjmenovává chyby jinak, pořadí ale neurčuje.
+- K1 a K2 vyhodnotí K1 první: když neprojde, nevyhodnotí se ani K2 podle velikosti souboru. K2 se
+  hlásí nejvýš jednou, `file: null`, limit včetně („nejvýš“). Velikost archivu je velikost souboru,
+  rozbalený obsah je součet deklarovaných `uncompressedSize` všech položek. Ostatní pravidla se
+  vyhodnotí i při K2, centrální adresář se čte levně.
+- K3 `file: null`. K4: přípona je část posledního segmentu za poslední tečkou, `.htaccess` má
+  příponu `htaccess`, `soubor.` prázdnou. Bez přípony stejná hláška jako u nepovolené přípony.
+- K5: vzory bez ohledu na velikost písmen. Souborové vzory (`.env*`, `*.pem`, `*.key`, `*.p12`,
+  `*.pfx`, `id_rsa*`) se porovnávají se jménem souboru, `.git/` a `node_modules/` s každým segmentem
+  adresáře včetně samostatného záznamu adresáře. Složka se hlásí celou cestou se `/` na konci
+  a hláškou „Archiv obsahuje zakázanou složku `<cesta>`.“, soubor „Archiv obsahuje zakázaný soubor
+  `<cesta>`.“. Položky uvnitř zakázané složky už K4 ani K5 nekontrolují (jedna chyba za složku,
+  `.git/` jinak dá desítky K4), K6 ano. Zakázaná složka uvnitř zakázané se nehlásí.
+- K6: segment `..`, cesta začínající `/` (po převodu lomítek), symbolický odkaz = hostitel Unix
+  (`versionMadeBy >> 8 == 3`) a `S_IFLNK` v horních 16 bitech external attributes. Jedna chyba na
+  položku. Hláška u cesty „Neplatná cesta `<cesta>`.“, u odkazu doporučeně „Soubor `<cesta>` je
+  symbolický odkaz.“ (test ji neurčuje).
+- K2 hláška uvádí nastavený limit ve stejných jednotkách jako FE, s výchozím limitem přesně text
+  zadání. Test hlášku ověřuje jen pro výchozí limit.
+- S1: subdoména se neořezává ani nepřevádí na malá písmena (`Demo_Klient` musí neprojít), hlásí se
+  jedna chyba S1. Když S1 neprojde, S2 a S3 se nevyhodnotí (nemají smysl, ušetří dotaz do DB).
+  S2: seznam z `RESERVED_SUBDOMAINS` a navíc jméno, pro které `<sub>.<PROTOTYPE_DOMAIN>` je
+  `PORTAL_HOST` (bez ohledu na velikost písmen). Portál mimo doménu prototypů nic neblokuje.
+  S3: jen prototyp ve stavu `AKTIVNI`. Chyba čtení DB vyhodí
+  `ServiceUnavailableException({ message: 'Kontrolu nelze dokončit, zkuste to znovu.' })`,
+  Nest z ní udělá `503` s tělem přesně podle `api.md`.
+- Rozhraní pro testy a B07: `new ArchiveChecker(config: AppConfig)`, `check(path): Promise<CheckError[]>`,
+  `new SubdomainChecker(config: AppConfig, prisma: PrismaClient)`, `check(subdomain)`. Vše
+  v `src/checks/`. Pro DI `@Inject(APP_CONFIG)` a token `PrismaClient` (implementace nebo B07 dodá
+  provider, např. `PrismaService extends PrismaClient` přes `useExisting`). Nedostupnou DB test
+  simuluje skutečným klientem na port 1, nemockuje.
+- Harness: `test/harness/zip-declared-size.ts` (`withDeclaredSize`) přepíše deklarovanou velikost
+  položky, AK-09 b se tak ověří i s výchozím limitem 1 GB a 1,5 GB bez generování gigabajtů. Importuje
+  se přímo, `harness/index.ts` (diff B02) se nemění. AK-09 a s malým limitem: mnoho položek s dlouhými
+  jmény, soubor je větší než limit, obsah ne.
+**Proč:** zadání tyto podrobnosti neurčuje, ticket B03 chce rozhodnout velikost písmen, lomítka
+a pořadí.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 F03 Implementace formulářů nahrání a průběhu nasazení
+**Kdo:** fe-dev
+**Rozhodnutí:**
+- Odeslání: `apiUpload(path, form, onProgress)` v `src/api/client.ts` vedle `apiPost`, sdílí s ním
+  hlavičku, `401` (přesměrování, promise se nesplní) i `ApiError`. Chyba spojení XHR je `TypeError`,
+  `errorText()` z ní udělá „Server je nedostupný.“ Archiv jde ve FormData poslední, za textovými
+  poli. Popis se posílá oříznutý o mezery na krajích, prázdný vůbec ne.
+- `usePrototype(id)` v `src/api/queries.ts` s klíčem `['prototypes', id]`; úspěšná odpověď (200,
+  i `NEUSPECH`) zneplatní `['prototypes']`, tedy seznam i detail najednou. F04 ho může převzít.
+- Sdílený `UploadForm` (`src/deploy/`) pro obě stránky: sloupec široký 640px zarovnaný vlevo,
+  průběh, chyby kontroly a hláška vždy pod tlačítkem na stejném místě. Pole jsou během požadavku
+  neaktivní. Dokud se nenačte `/api/config`, ukáže „Načítání…“, při chybě `Alert`.
+- Pole subdomény: jedno `OutlinedInput`, text vstupu v mono zarovnaný doprava, aby se zadaná
+  subdoména napojila na příponu `.<domain>` (mono `inkMuted`, uvnitř stejného rámečku). Nová verze
+  ukazuje „Subdoména“ jako prostý text s hostem z `url` prototypu v mono, bez rámečku pole.
+- Výběr archivu: čárkovaný okraj `inkMuted` na `surface`, při přetažení okraj `signal`, fokus
+  klávesnicí obrys `signal` (vstup je vizuálně skrytý, celá plocha je `label`). Vpravo malým písmem
+  „nejvýš 1 GB“ z `maxArchiveBytes`, po výběru „jiný soubor přetáhněte nebo klikněte“. FE typ ani
+  velikost nekontroluje, větší archiv vrátí backend jako K2 spolu s ostatními chybami (AK-09).
+- Počítadlo popisu `n / 500` v mono `inkMuted` vpravo pod polem.
+- Chyby kontroly: plocha `surface` s linkou 1px `rule` a horní linkou 2px `error`, nadpis „Kontrola
+  neprošla: 4 chyby“ v `error`, řádky v mřížce kód | soubor | hláška oddělené linkou `rule`. Kód
+  v mono rámečku 1px `error`, text `error`. Bez souboru zůstane buňka prázdná.
+- Simulace: `SimulateChoice` (volby předává volající, F04 přidá „Chyba mazání“) na `paper` uvnitř
+  rámečku 1px `rule`, tedy jinak než bílá pole formuláře, s popiskem „Simulace chyby“ ve stylu
+  sekce a poznámkou „ladění, zapnuto přes DEMO_FAULTS“. Přepínače v řádku.
+- `DeployProgress`: plocha `surface` s rámečkem `rule`, místo horní linky 2px pruh: během nasazení
+  `LinearProgress` (`signal`), po dokončení plná linka v barvě výsledku (`ok` / `error`). Nahoře
+  popisek „Nasazení“ / „Výsledek nasazení“ a vpravo čas `m:ss` v mono, po dokončení zůstane
+  celková doba. Během odesílání pod nadpisem mono „odesláno 1,3 MB z 2,9 MB“, po odeslání posledního
+  bajtu „odesláno 2,9 MB, čeká se na výsledek“ a linka přejde na neurčitou (backend ještě kontroluje,
+  ukládá a testuje dostupnost). Nadpis výsledku v barvě `ok` / `error`. Log kroků: mřížka číslo
+  (`inkMuted`) | stav (`ok` / `chyba`, váha 500) | název, detail 12px `inkMuted` pod názvem, řádky
+  oddělené linkou `rule`.
+- Odkaz na prototyp (mono, `↗` mimo přístupné jméno, nový panel) je sdílený `ExternalLink`
+  v `src/layout/`, seznam prototypů (F02) ho používá taky. Text odkazu je host bez `https://`.
+- Téma: víceřádkové pole nemá vlastní odsazení kořene (sčítalo se s odsazením textarey), `MuiRadio`
+  bez šedého kruhu při najetí, `inkMuted` / `ink` po zaškrtnutí, `size="small"`.
+- Testy F03 jsem neměnil. Posun linky podle bajtů ověřen mimo testy: Vite bez MSW proti pomocnému
+  serveru ve scratch adresáři a zpomalenému uploadu v Chromiu (CDP), `aria-valuenow` rostl, po
+  odeslání neurčitá linka, pak výsledek.
+**Proč:** design určuje prvky, ne jejich rozložení a stavy; linka nahoře spojuje průběh s výsledkem
+na jednom místě, barevná plocha ani stín nejsou potřeba.
+**Alternativy:** výsledek vedle formuláře ve dvou sloupcích (na 1024px by log kroků zalamoval);
+kontrola velikosti archivu ve FE (zdvojení K2 a skrytí ostatních chyb).
+**Stav:** čeká na potvrzení

@@ -66,3 +66,37 @@ se `Secure` a `redirect_uri` s `https`.
 **Dopad, když neplatí:** cookie bez `Secure` a `redirect_uri` s `http`, který Keycloak odmítne;
 ověřit při nasazení (runbook D01).
 **Odpověď:** (doplní se)
+
+## Q-B02-4 B02 Co když firemní IdP nevrátí e-mail nebo jméno uživatele?
+**Předpoklad:** každý firemní účet má e-mail i jméno. Když v ID tokenu chybí, přihlášení projde,
+jméno se nahradí loginem a e-mail je prázdný řetězec.
+**Odůvodnění:** přihlášení nesmí selhat kvůli nepovinnému údaji; login (`preferred_username`) je
+povinný, bez něj nejde zapsat autora změny.
+**Dopad, když neplatí:** e-mail o chybě (SVC-07) takovému autorovi nepůjde poslat; B06 musí prázdný
+e-mail jen zalogovat, případně přihlášení bez e-mailu odmítnout.
+**Odpověď:** (doplní se)
+
+## Q-B03-1 B03 Platí souborové vzory K5 i pro názvy složek a rozlišuje K5 velikost písmen?
+**Předpoklad:** `.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*` se porovnávají jen se jménem
+souboru, `.git/` a `node_modules/` jen se složkami. Všechny vzory bez ohledu na velikost písmen
+(`SERVER.PEM` neprojde).
+**Odůvodnění:** SVC-01 říká „s názvem souboru nebo složky“, což čteme jako souborové vzory se soubory
+a složkové se složkami. Velikost písmen zadání určuje jen u K4; tajný klíč je tajný i velkými písmeny
+a archivy z Windows a macOS velikost písmen nezachovávají spolehlivě.
+**Dopad, když neplatí:** úprava porovnání v `ArchiveChecker` a testu K5 `SERVER.PEM`.
+**Odpověď:** (doplní se)
+
+## Q-B03-2 B03 Kontroluje K4 soubory uvnitř zakázané složky?
+**Předpoklad:** ne. Za zakázanou složku je jedna chyba K5 a její obsah se dál nekontroluje (K6 ano).
+**Odůvodnění:** „Za zakázanou složku se hlásí jedna chyba.“ Složka `.git/` má desítky souborů bez
+přípony, každý by jinak dal K4 a hlavní chyba by zanikla. AK-07 tomu odpovídá (`node_modules/x.js`
+má povolenou příponu).
+**Dopad, když neplatí:** test „za složku .git/ jedna chyba“ by čekal i chyby K4.
+**Odpověď:** (doplní se)
+
+## Q-B03-3 B03 Mají soubory, které přidává macOS (`.DS_Store`, `__MACOSX/`), výjimku z K4?
+**Předpoklad:** ne, `.DS_Store` neprojde K4 jako každý jiný soubor s nepovolenou příponou.
+**Odůvodnění:** zadání výjimky nezná a zhotovitel má nahrát sestavený prototyp.
+**Dopad, když neplatí:** přidat konfigurovatelný seznam ignorovaných jmen; ignorované soubory by
+pak B07 ani neukládal.
+**Odpověď:** (doplní se)

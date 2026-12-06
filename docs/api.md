@@ -16,7 +16,8 @@ Platí jen na `PORTAL_HOST`. JSON, časy jako ISO 8601 v UTC. Změnu kontraktu z
 - Každá cesta `/api/*` bez session vrací `401 {"message": "Nepřihlášen"}`.
 - Požadavek na SPA (`/`, `/prototypy/...`, `/historie`) bez session dostane `302 /auth/login` (FR-01).
   Statické soubory FE (`/assets/*`) jdou bez session.
-- Měnící požadavky (`POST`, `DELETE`) na `/api/*` bez hlavičky `X-Portal-Request: 1` vrací `403`.
+- Měnící požadavky (`POST`, `DELETE`) na `/api/*` a `POST /auth/logout` bez hlavičky `X-Portal-Request: 1`
+  vrací `403`.
 
 ## Typy
 

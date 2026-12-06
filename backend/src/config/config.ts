@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
 export interface AppConfig {
   nodeEnv: string;
   port: number;
@@ -32,6 +35,8 @@ export interface AppConfig {
   availabilityTimeoutMs: number;
   demoFaults: boolean;
   authDevLogin: boolean;
+  /** Absolute path to the `vite build` output, `null` = the portal serves no frontend. */
+  frontendDistDir: string | null;
 }
 
 const DEFAULT_RESERVED_SUBDOMAINS = 'www portal api admin mail';
@@ -72,6 +77,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
 
   const prototypeDomain = required('PROTOTYPE_DOMAIN');
   const smtpSecure = bool('SMTP_SECURE');
+  const frontendDistDir = optional('FRONTEND_DIST_DIR');
   const config: AppConfig = {
     nodeEnv: optional('NODE_ENV') ?? 'development',
     port: int('PORT', 3000),
@@ -109,11 +115,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     availabilityTimeoutMs: int('AVAILABILITY_TIMEOUT_MS', 10000),
     demoFaults: bool('DEMO_FAULTS'),
     authDevLogin: bool('AUTH_DEV_LOGIN'),
+    frontendDistDir: frontendDistDir && resolve(frontendDistDir),
   };
 
   if (config.sessionSecret && config.sessionSecret.length < MIN_SESSION_SECRET_LENGTH)
     errors.push(`SESSION_SECRET must have at least ${MIN_SESSION_SECRET_LENGTH} characters`);
   if (config.smtp.host && !config.smtp.from) errors.push('SMTP_FROM is required with SMTP_HOST');
+  if (config.frontendDistDir && !existsSync(join(config.frontendDistDir, 'index.html')))
+    errors.push(`FRONTEND_DIST_DIR must contain index.html, got "${config.frontendDistDir}"`);
   if (config.authDevLogin && config.nodeEnv === 'production')
     errors.push('AUTH_DEV_LOGIN must not be enabled with NODE_ENV=production');
 

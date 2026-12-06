@@ -42,3 +42,10 @@ z docker compose). Atributy cookie.
 
 - Prototypy běží na sesterských subdoménách (same-site), proto hlavička proti CSRF a cookie bez `Domain`.
 - Reviewer ověří skutečné přihlášení přes Keycloak v prohlížeči.
+
+## Review
+
+- Kolo 1: SCHVALENO (22 mutací, 5 přežilo). Doporučení řešená doladěním B02a: callback se session
+  vrací 400 (dvě záložky, tlačítko Zpět), chybí test 403 u POST /auth/logout a smazání login cookie,
+  `GET /assets/` vrací 500, v produkci se spoléhá na X-Forwarded-Proto (cookie bez `__Host-`),
+  potvrzovací stránka odhlášení v Keycloaku (chybí id_token_hint), chybí test FRONTEND_DIST_DIR.

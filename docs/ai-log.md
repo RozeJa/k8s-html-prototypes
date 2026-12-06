@@ -132,3 +132,35 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
   Q-B02-3 (X-Forwarded-Proto z gateway).
 - **Rozhodnutí hlavního agenta:** implementace B02 počká, až skončí review F02. Instalace balíčků
   mění kořenový lockfile a sjednocení workspaces by agentovi ve frontend/ přesunulo node_modules.
+
+## 2026-12-06 F02 SCHVALENO, workspaces, B02 IMPLEMENTACE, F03 TESTY
+
+- F02 review kolo 1 SCHVALENO; reviewer mutačně ověřil testy (7 mutací, každá shodí aspoň jeden test).
+  Doporučení (výběr textu otevře detail, přetečení při 1024 px s 63znakovou subdoménou) přesunuta
+  hlavním agentem do F04, kde se vzor tabulky opakuje.
+- Hlavní agent sjednotil npm workspaces na jeden lockfile; ověřeno: FE 87/87, BE 40 zelených + 72
+  očekávaně červených testů B02.
+- Drobnost: záznamy B02 v decisions-log se dostaly do commitu F02 (sdílený soubor), obsah se nemění.
+
+## 2026-12-06 F03 TESTY hotovo, IMPLEMENTACE
+
+- **Výsledek TESTY:** 58 testů červených ze správného důvodu; agent si v dočasném testu ověřil, že jsou
+  splnitelné (limit 500 znaků v MUI poli, upload, XHR přes MSW). Navrhl rozhraní komponenty výsledku
+  pro F04 a zapsal ho do decisions-log.
+
+## 2026-12-06 B02 IMPLEMENTACE hotovo, review kolo 1; B03 TESTY
+
+- **B02 výsledek:** 112/112 testů beze změny testů, přihlášení a odhlášení přes Keycloak ověřeno
+  v prohlížeči. Agent doplnil kontrakt o X-Portal-Request u POST /auth/logout (FE ho už posílal).
+- **Prompt reviewer B02:** důraz na bezpečnost (cookie, CSRF, X-Forwarded-Proto, open redirect,
+  traversal v /assets, dev-login v produkci), mutační ověření testů.
+- **B03 TESTY souběžně s review B02:** soubory odděleně pod backend/src/checks/ a test/checks*, aby
+  šly commitnout po ticketech.
+
+## 2026-12-06 B03 TESTY hotovo
+
+- **Výsledek:** 72 testů červených ze správného důvodu, nedostupná DB simulovaná skutečným klientem na
+  portu 1, ne mockem. Volba knihovny yauzl ověřená ve scratch na fixturách testů.
+- **Zjištěno:** souběžné běhy integračních testů (implementátor B03 a reviewer B02) si přes TRUNCATE
+  mazaly data ve sdílené testovací DB. **Rozhodnutí hlavního agenta:** BE práce, která spouští testy,
+  poběží sekvenčně; v B03 implementaci harness dostane vlastní DB pro každý běh, aby to šlo i souběžně.
