@@ -16,3 +16,9 @@ AK-20 nad daty z MSW (smazaný prototyp API nevrací, FE nic nefiltruje), prázd
 ## Testy (píšou se první)
 
 Komponentové s MSW.
+
+## Review
+
+- Kolo 1: SCHVALENO. Doporučení přesunutá do F04 (stejný vzor tabulky): označení textu v řádku otevře
+  detail; při chybě opakovaného načtení se ukáže hláška i stará tabulka bez mezery; 63znaková subdoména
+  s dlouhým loginem přeteče při 1024 px; řádek bez role pro čtečky.

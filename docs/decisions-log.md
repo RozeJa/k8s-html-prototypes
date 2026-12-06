@@ -333,3 +333,92 @@ F03 testuje stav „Probíhá nasazení“ se zdrženou odpovědí; posun linky 
 proti skutečnému backendu (review, QE), ne v komponentových testech.
 **Proč:** omezení @mswjs/interceptors, vlastní podvrh XHR by testoval sám sebe.
 **Stav:** čeká na potvrzení
+
+## 2026-12-06 F02 Seznam prototypů: podoba, kterou testy vyžadují
+**Kdo:** fe-dev
+**Rozhodnutí:**
+- Sloupce `Subdoména`, `Aktuální verze`, `Nahrál`, `Nahráno`, všechny buňky obyčejné `td`.
+  Subdoména, `v2`, login a čas v IBM Plex Mono.
+- Odkaz na prototyp má přístupné jméno jen subdoménu, šipka `↗` je vedle v samostatném prvku
+  s `aria-hidden`. `target="_blank"`, `rel` s `noopener`.
+- Řádek vede na `/prototypy/:id` kliknutím i klávesou Enter (řádek má `tabIndex`). Klik nebo Enter
+  na odkazu prototypu detail neotevře.
+- „Nový prototyp“ je odkaz (role `link`) na `/prototypy/novy` vzhledu tlačítka, na stránce vždy
+  právě jeden, vedle nadpisu. Prázdný stav je jen věta „Zatím není nasazený žádný prototyp.“
+  a tabulka se nevykreslí; akcí je ten jeden odkaz.
+- Prototyp s `currentVersion: null` (kontrakt to připouští) má ve sloupci verze `bez verze`,
+  kdo a kdy prázdné.
+- Načítání: prvek `role="status"` s textem „Načítání…“. Chyba API: `role="alert"` s textem
+  „Seznam prototypů se nepodařilo načíst. “ + `errorText()`, stejně jako u chyby odhlášení.
+- FE seznam nefiltruje ani neřadí, ukazuje položky v pořadí z API (řadí backend).
+- Testy ověřují navigaci přes `router.state.location.pathname`, ne přes nadpis cílové stránky,
+  aby se nerozbily, až F04 změní nadpis detailu.
+**Proč:** ticket a design určují obsah, ne texty a přístupnost. Navigace odkazem jde otevřít
+do nového panelu; řádek s Enterem je dostupný z klávesnice bez dalšího sloupce s odkazem.
+**Alternativy:** odkaz „Detail“ v posledním sloupci (víc šumu v husté tabulce); druhé tlačítko
+v prázdném stavu (dvě stejné akce na prázdné stránce).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 F02 Seznam prototypů: podoba, kterou design neurčuje
+**Kdo:** fe-dev
+**Rozhodnutí:**
+- „Nový prototyp“ je plné tlačítko (`ink`) hned vpravo od nadpisu, ne na pravém okraji stránky.
+  `PageTitle` k tomu dostal volitelný `action`, použije ho i detail (F04).
+- Sloupec subdomény bere zbytek šířky, ostatní sloupce jsou široké podle obsahu a nezalamují se
+  (ani popisky v hlavičce). Subdoména v mono s váhou 500, šipka `↗` je uvnitř odkazu jako
+  `inline-block` v `inkMuted`, aby ji podtržení při najetí nepodtrhlo a dala se kliknout.
+- „bez verze“ je v IBM Plex Sans a `inkMuted`, není to údaj, ale jeho absence.
+- Řádek má kurzor ruky a fokus klávesnicí jako obrys 2px `signal` dovnitř řádku (`outlineOffset: -2`).
+- Načítání je věta „Načítání…“ v `inkMuted`, bez spinneru a kostry tabulky. Chyba API je `Alert`
+  `severity="error"` z tématu (linka `error` vlevo). Prázdný stav je věta v `ink` bez rámečku.
+- Testy F02 byly v pořádku, žádný jsem neměnil.
+**Proč:** design říká „jedna věcná věta a akce, nic víc“ a „linky místo stínů“; spinner ani skeleton
+tabulky u seznamu načteného za zlomek sekundy nic nepřidají.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B02 Servírování sestaveného FE backendem
+**Kdo:** be-dev (testy B02, rozsah upřesnil hlavní agent)
+**Rozhodnutí:** sestavený FE servíruje backend v B02, D01 jen nastaví cestu.
+- Proměnná `FRONTEND_DIST_DIR` (adresář s výstupem `vite build`), nepovinná. Prázdná = FE se
+  neservíruje, chráněné cesty pak i se session vrací 404 (lokální vývoj FE jede přes Vite).
+- Jen na `PORTAL_HOST`. `/assets/*` ze složky bez session, chybějící soubor `404` bez náhradního
+  `index.html`. Jiná `GET` cesta mimo `/api`, `/auth`, `/assets`, `/healthz` je SPA: bez session
+  `302 /auth/login`, se session `index.html` (i pro neznámé cesty, chybovou stránku ukáže FE).
+- `index.html` s `Cache-Control: no-cache`, jinak by prohlížeč po nasazení držel odkazy na staré assety.
+- Nic mimo adresář se nevydá ani přes `%2e%2e` (test `portal-protection.int-spec.ts`).
+**Proč:** plán chce jeden image, FE potřebuje stejný host kvůli cookie `__Host-` bez `Domain`.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B02 HTTPS, redirect_uri a cookie podle požadavku
+**Kdo:** be-dev
+**Rozhodnutí:** aplikace věří `X-Forwarded-Proto` (běží jen za Gateway, TLS končí tam). Na HTTPS
+nastaví `__Host-portal_session` se `Secure` a čte jen ji, na HTTP `portal_session`. `redirect_uri`
+je `<proto>://<Host>/auth/callback`, `post_logout_redirect_uri` v `logoutUrl` je `<proto>://<Host>/`,
+Host včetně portu (lokálně `portal.proto.localhost:3000`, jak je registrováno v Keycloaku). Portál
+se pozná podle Host bez portu.
+**Proč:** jedna konfigurace pro lokální HTTP i produkční HTTPS bez další proměnné; Keycloak
+redirect URI stejně ověřuje proti registrovanému seznamu.
+**Alternativy:** proměnná `PORTAL_URL` s veřejnou adresou portálu.
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 B02 Podrobnosti přihlášení a ochrany, které testy vyžadují
+**Kdo:** be-dev
+**Rozhodnutí:**
+- Krátká cookie z `/auth/login` (state, nonce, verifier): `HttpOnly`, `SameSite=Lax` (se `Strict` by ji
+  prohlížeč při návratu z Keycloaku neposlal), bez `Domain`, `Max-Age` nejvýš 15 minut. Callback bez
+  ní nebo s jiným `state` session nevytvoří.
+- Session cookie je JWE v kompaktním tvaru (5 částí), platnost 8 h od přihlášení ověřuje server
+  (ne jen `Max-Age`). Test prošlé cookie posune v procesu testu jen `Date` (jest fake timers).
+- `/api/*` bez session vrací `401 {"message":"Nepřihlášen"}` i pro neexistující cesty; se session
+  je neznámá cesta `404` v JSON.
+- `X-Portal-Request` musí mít přesně hodnotu `1` u všech metod kromě `GET`, `HEAD`, `OPTIONS`
+  (tedy i `PUT` a `PATCH`, ne jen `POST` a `DELETE` z `api.md`), jinak `403`.
+- Na hostu prototypu `/api/*`, `/auth/*` ani FE neexistují (`404`), přihlášení se tam neřeší vůbec.
+- `logoutUrl` = `end_session_endpoint` z discovery s `client_id` a `post_logout_redirect_uri`
+  (Keycloak bez `id_token_hint` jinak odpoví 400). Vrací se i u session z dev-loginu.
+- `/auth/dev-login` přesměruje relativně na `/` (navazuje na Q-F01-2).
+- Harness: `t.portal()` (agent s `Host: PORTAL_HOST`), `t.loginAs(user)` přes dev-login, `testUsers`
+  shodní s účty lokálního Keycloaku, `createFrontendDist()`, `keycloakLogin()` (projde přihlašovací
+  formulář Keycloaku jako prohlížeč), `startApp()` přesunutý z `config.int-spec.ts` do `harness/process.ts`.
+- Bod 1 testy pokrývají celou výměnu kódu proti Keycloaku z compose (účet `jnovak`), ne jen přesměrování.
+**Stav:** čeká na potvrzení

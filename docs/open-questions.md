@@ -42,3 +42,27 @@ backendu je potřeba po přihlášení otevřít `http://localhost:5173/` ručn�
 **Dopad, když neplatí:** vývoj FE proti backendu jen přes `VITE_MSW=true` nebo přes sestavený FE
 servírovaný backendem.
 **Odpověď:** (doplní se)
+
+## Q-B02-1 B02 Vrátit uživatele po přihlášení na původně otevřenou stránku?
+**Předpoklad:** ne, callback vždy přesměruje na `/` a SPA cesty bez session na `/auth/login` bez
+parametru.
+**Odůvodnění:** AK-01 a `api.md` mluví o návratu na `/`; parametr návratu přidává riziko otevřeného
+přesměrování.
+**Dopad, když neplatí:** `/auth/login?returnTo=` s ověřením na relativní cestu a úprava dvou testů.
+**Odpověď:** (doplní se)
+
+## Q-B02-2 B02 Stačí odhlášení smazáním cookie?
+**Předpoklad:** ano. Session je jen šifrovaná cookie (žádné ukládání uživatelů, T5 kap. 5), takže
+zkopírovaná cookie platí do konce 8 h i po odhlášení.
+**Odůvodnění:** interní nástroj, cookie je `HttpOnly` a host-only; seznam odvolaných session by
+znamenal stav v DB.
+**Dopad, když neplatí:** tabulka odhlášených session nebo krátká platnost s obnovou.
+**Odpověď:** (doplní se)
+
+## Q-B02-3 B02 Posílá Gateway v produkci X-Forwarded-Proto: https?
+**Předpoklad:** ano (Envoy Gateway ho nastavuje), proto v produkci vznikne `__Host-portal_session`
+se `Secure` a `redirect_uri` s `https`.
+**Odůvodnění:** viz rozhodnutí „HTTPS, redirect_uri a cookie podle požadavku“.
+**Dopad, když neplatí:** cookie bez `Secure` a `redirect_uri` s `http`, který Keycloak odmítne;
+ověřit při nasazení (runbook D01).
+**Odpověď:** (doplní se)

@@ -115,3 +115,20 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
 
 - Reviewer mutačně ověřil všechny DB pojistky (odebrání každé shodí aspoň jeden test) a selhání initu
   v izolovaném compose projektu, aby nezasáhl hlavní stack.
+
+## 2026-12-06 B02 TESTY, F02 TESTY a IMPLEMENTACE
+
+- **B02 prompt TESTY:** rozšířen hlavním agentem o servírování sestaveného FE z adresáře v konfiguraci
+  (SPA cesty chráněné, /assets volně), aby D01 jen nastavil cestu.
+- **F02 výsledek TESTY:** 18 testů, všechny červené ze správného důvodu. Agent je nemohl ověřit
+  dočasnou implementací (zamítla to kontrola oprávnění), proto implementátor smí zjevně chybný test
+  opravit se zápisem do decisions-log.
+
+## 2026-12-06 B02 výsledek TESTY
+
+- **Výsledek:** 72 nových červených testů ze správného důvodu, AK-01 celé proti Keycloaku z compose
+  (formulář přihlášení, callback, /api/me), logout ověřen proti Keycloaku.
+- **Otevřené otázky agenta:** Q-B02-1 (po přihlášení vždy na /), Q-B02-2 (odhlášení jen smaže cookie),
+  Q-B02-3 (X-Forwarded-Proto z gateway).
+- **Rozhodnutí hlavního agenta:** implementace B02 počká, až skončí review F02. Instalace balíčků
+  mění kořenový lockfile a sjednocení workspaces by agentovi ve frontend/ přesunulo node_modules.

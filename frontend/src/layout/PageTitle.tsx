@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 
-export function PageTitle({ children }: { children: ReactNode }) {
+/** Nadpis stránky, `action` stojí hned vedle něj (např. „Nový prototyp“). */
+export function PageTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <Typography variant="h1" sx={{ mb: 3 }}>
-      {children}
-    </Typography>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5, mb: 3 }}>
+      <Typography variant="h1">{children}</Typography>
+      {action}
+    </Box>
   );
 }

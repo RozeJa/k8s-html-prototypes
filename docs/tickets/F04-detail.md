@@ -21,3 +21,10 @@ AK-21 nad MSW, AK-16, volba návratu chybí u aktuální verze, po smazání nav
 ## Testy (píšou se první)
 
 Komponentové s MSW.
+
+## Doplněno z review F02
+
+Opravit i v seznamu (F02) a použít stejně v detailu: klik na řádek nesmí navigovat, když je označený
+text; při chybě opakovaného načtení se starými daty hlášku odsadit a přeformulovat (nebo data skrýt);
+tabulka s 63znakovou subdoménou a dlouhým loginem se musí vejít do 1024 px (zalomení nebo zkrácení
+s plným textem v title).
