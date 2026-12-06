@@ -156,3 +156,14 @@ describe('Start aplikace', () => {
     }
   });
 });
+
+describe('Konfigurace: MAX_ARCHIVE_ENTRIES (oprava B03 po review)', () => {
+  it('výchozí limit je 20 000 položek, nastavená hodnota má přednost, neplatná se pojmenuje', () => {
+    expect(loadConfig(required).maxArchiveEntries).toBe(20_000);
+    expect(loadConfig({ ...required, MAX_ARCHIVE_ENTRIES: '' }).maxArchiveEntries).toBe(20_000);
+    expect(loadConfig({ ...required, MAX_ARCHIVE_ENTRIES: '500' }).maxArchiveEntries).toBe(500);
+    expect(() => loadConfig({ ...required, MAX_ARCHIVE_ENTRIES: '20k' })).toThrow(
+      /MAX_ARCHIVE_ENTRIES/,
+    );
+  });
+});

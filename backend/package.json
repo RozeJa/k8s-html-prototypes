@@ -24,7 +24,8 @@
     "jose": "^6.3.0",
     "openid-client": "^6.9.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -35,6 +36,7 @@
     "@types/jest": "^30.0.0",
     "@types/node": "^24.19.4",
     "@types/supertest": "^7.2.1",
+    "@types/yauzl": "^3.4.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "fflate": "^0.8.3",

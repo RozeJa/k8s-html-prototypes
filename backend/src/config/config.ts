@@ -31,6 +31,8 @@ export interface AppConfig {
   reservedSubdomains: string[];
   allowedExtensions: string[];
   maxArchiveBytes: number;
+  /** Bounds the memory for the central directory, an archive with more entries fails K2. */
+  maxArchiveEntries: number;
   availabilityCheckBaseUrl: string | null;
   availabilityTimeoutMs: number;
   demoFaults: boolean;
@@ -111,6 +113,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       .map((ext) => ext.replace(/^\.+/, ''))
       .filter(Boolean),
     maxArchiveBytes: int('MAX_ARCHIVE_BYTES', 1024 ** 3),
+    maxArchiveEntries: int('MAX_ARCHIVE_ENTRIES', 20_000),
     availabilityCheckBaseUrl: optional('AVAILABILITY_CHECK_BASE_URL'),
     availabilityTimeoutMs: int('AVAILABILITY_TIMEOUT_MS', 10000),
     demoFaults: bool('DEMO_FAULTS'),
