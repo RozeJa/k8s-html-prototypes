@@ -2125,3 +2125,28 @@ a yarn, nebo `alpine` s binárkou node (vazba na verzi musl a libstdc++); `sizeL
 z jiného spojení místo `client_connection_check_interval`, `return503OnClosing` Nestu (odmítl by
 i čtení), nastavit `headersTimeout` podle `UPLOAD_REQUEST_TIMEOUT_MS` místo validace.
 **Stav:** čeká na potvrzení
+
+## 2026-12-06 Q01 Prostředí a data pro proklik AK
+**Kdo:** qe
+**Rozhodnutí:**
+- **Samostatná databáze a bucket.** Proklik běžel dvakrát od čistého stavu: Chromium nad
+  `prototypy_qe` a `prototypes-qe`, Firefox nad `prototypy_qe_ff` a `prototypes-qe-ff`. Obojí
+  založeno před během a po něm smazáno. `DATABASE_URL` nejde přepsat přes `.env.app`, protože ho
+  služba `app` nastavuje v `environment` (má přednost před `env_file`), proto přepis ve vlastním
+  compose souboru mimo repo (`docker compose -f docker-compose.yml -f <scratch>/compose.qe.yml`).
+  `S3_BUCKET`, `DEMO_FAULTS=true` a `SLACK_WEBHOOK_URL` šly přes `.env.app`, ten je po běhu smazaný.
+- **Slack přes stub, ne jen log.** Kontejner `node:24-alpine` v síti `prototypy_default` přijímá
+  webhook, ukládá zprávy a na přepínač vrací 500. Jen tak šlo ověřit obsah zprávy a druhou část
+  AK-17 (selhání odeslání).
+- **Data pro AK-18 a AK-20 přes SQL.** Aplikace zapisuje čas serveru a historie je append-only,
+  listopadové záznamy proto vznikly `INSERT` do `HistoryEntry` (trigger nevypnutý, `UPDATE` historie
+  ověřeně selže). Prototypy, verze a soubory vznikly přes UI, jen `uploadedAt` verzí
+  a `createdAt` znovu založeného `demo-klient` posunuty na 1. 11. 2026. Přidán záznam
+  `demo-hranice` 1. 12. 2026 00:15 místního času (30. 11. 23:15 UTC) na ověření hranice měsíce.
+- **AK-25 bez clusteru:** manifesty přes `kubectl kustomize` (offline, bez kontextu clusteru)
+  a běžící kontejner bez tokenu; `kubectl auth can-i` zůstává na runbook kap. 5.
+**Proč:** zbytky v dev DB a bucketu (`d01-demo` aj.) by zkreslily AK-18 a AK-20; zadání ani
+ticket neurčují, jak data připravit.
+**Alternativy:** dev DB s filtrováním (seznam pro AK-20 by obsahoval cizí prototypy), posun
+systémového času kontejneru (image nemá faketime).
+**Stav:** čeká na potvrzení

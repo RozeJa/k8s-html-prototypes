@@ -337,3 +337,12 @@ souběžně mění nejvýš pár prototypů; držitel zámku s 1 GB archivem a t
 v jednotkách minut. Opakování po `503` je pro uživatele snesitelnější než nedostupný portál.
 **Dopad, když neplatí:** jiné hodnoty v ConfigMap (`deploy/k8s/configmap.yaml`), bez změny kódu.
 **Odpověď:** (doplní se)
+
+## Q-Q01-1 Q01 Stačí pro AK-25 ověření nad manifesty bez clusteru?
+**Předpoklad:** ano pro Q01. ServiceAccount i pod mají `automountServiceAccountToken: false`,
+v `deploy/k8s` není žádná Role ani RoleBinding, kód Kubernetes API nevolá a kontejner token nemá.
+**Odůvodnění:** lokálně je jen Docker (CLAUDE.md, plan.md), na cluster agenti nesahají.
+`kubectl auth can-i --list` vyžaduje skutečný API server.
+**Dopad, když neplatí:** AK-25 je v reportu jen částečně ověřené; Jan po nasazení spustí runbook
+kap. 5 (AK-25) a výsledek připíše sem.
+**Odpověď:** (doplní se)

@@ -58,7 +58,7 @@ na loopback), portál na `http://portal.proto.localhost:3000`.
 Bez registry. `deploy/` obsahuje manifesty (Namespace, ConfigMap, šablonu Secretu bez hodnot,
 Deployment, Service, HTTPRoute na Gateway `web` s hostname `*.<doména>`, ServiceAccount bez tokenu
 kvůli NFR-02) a runbook: sestavit image, `docker save`, importovat na workery přes
-`ctr -n k8s.io images import`, `imagePullPolicy: IfNotPresent` a tag podle commitu. Dál runbook
+`ctr -n k8s.io images import`, `imagePullPolicy: Never` (D01a) a tag podle commitu. Dál runbook
 popisuje, co musí existovat mimo cluster: databáze a uživatel v Postgresu, bucket a klíč v Garage,
 klient v Keycloaku, Gmail heslo aplikace, Slack webhook. Na infru nesaháme, Jan runbook spustí sám.
 

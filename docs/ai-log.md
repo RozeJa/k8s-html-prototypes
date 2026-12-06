@@ -542,3 +542,12 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
   Postgres zrušené čekání na zámek bez `client_connection_check_interval` nepozná.
 - **Rozhodnutí hlavního agenta:** bez dalšího kola review (doladění schválených ticketů, pokryté
   testy a mutacemi); globální filtr chyb ověří QE proklikem celé aplikace.
+
+## 2026-12-06 Q01 QE: 30/30 AK PROSLO, nález N1
+
+- Dva úplné běhy (Chromium, Firefox) od čistého stavu, přihlášení přes Keycloak, Slack přes stub.
+  Mimo AK nález N1: po smazání FE zahodí `warnings`, uživatel nevidí chybějící záznam v historii
+  (SVC-08). Žádný review ani test to nezachytil: BE vrací warning správně, FE testy smazání
+  počítaly jen s úspěchem bez upozornění. 13 nesouladů procesu a aplikace pro protokol.
+- **Rozhodnutí hlavního agenta:** opravný ticket Q01a (N1 a postřehy 1-5, 9, 10), postřehy 6-8, 11,
+  13 neopravovat. plan.md opraven na `imagePullPolicy: Never`.
