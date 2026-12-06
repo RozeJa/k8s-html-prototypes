@@ -31,6 +31,8 @@ export interface AppConfig {
   };
   /** `null` = Slack messages are only logged. */
   slackWebhookUrl: string | null;
+  /** Bounds each e-mail and Slack call, the deploy waits for them synchronously. */
+  notificationTimeoutMs: number;
   reservedSubdomains: string[];
   allowedExtensions: string[];
   maxArchiveBytes: number;
@@ -113,6 +115,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       from: optional('SMTP_FROM'),
     },
     slackWebhookUrl: optional('SLACK_WEBHOOK_URL'),
+    notificationTimeoutMs:
+      int('NOTIFICATION_TIMEOUT_MS', 5000) ||
+      (errors.push('NOTIFICATION_TIMEOUT_MS must be a positive integer'), 5000),
     reservedSubdomains: list('RESERVED_SUBDOMAINS', DEFAULT_RESERVED_SUBDOMAINS),
     allowedExtensions: list('ALLOWED_EXTENSIONS', DEFAULT_ALLOWED_EXTENSIONS)
       .map((ext) => ext.replace(/^\.+/, ''))

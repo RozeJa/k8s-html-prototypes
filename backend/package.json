@@ -23,6 +23,7 @@
     "cookie": "^2.0.2",
     "jose": "^6.3.0",
     "mime-types": "^3.0.2",
+    "nodemailer": "^10.6.4",
     "openid-client": "^6.9.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",

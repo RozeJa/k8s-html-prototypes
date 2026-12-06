@@ -167,3 +167,15 @@ describe('Konfigurace: MAX_ARCHIVE_ENTRIES (oprava B03 po review)', () => {
     );
   });
 });
+
+describe('Konfigurace: NOTIFICATION_TIMEOUT_MS (oprava B06 po review)', () => {
+  it('výchozí timeout notifikací je 5 s, nula se odmítne a proměnná se pojmenuje', () => {
+    expect(loadConfig(required).notificationTimeoutMs).toBe(5000);
+    expect(loadConfig({ ...required, NOTIFICATION_TIMEOUT_MS: '300' }).notificationTimeoutMs).toBe(
+      300,
+    );
+    expect(() => loadConfig({ ...required, NOTIFICATION_TIMEOUT_MS: '0' })).toThrow(
+      /NOTIFICATION_TIMEOUT_MS/,
+    );
+  });
+});
