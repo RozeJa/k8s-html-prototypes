@@ -7,6 +7,8 @@ import { PrismaClient } from '../src/generated/prisma/client';
 import { testEnv, testPrisma } from './harness';
 
 const S1_MESSAGE = 'Subdoména smí obsahovat jen malá písmena, číslice a pomlčku.';
+const S1_LENGTH = 'Subdoména musí mít 1 až 63 znaků.';
+const S1_HYPHEN = 'Subdoména nesmí začínat ani končit pomlčkou.';
 const s2 = (subdomain: string): CheckError => ({
   rule: 'S2',
   file: null,
@@ -42,6 +44,27 @@ describe('S1 formát subdomény', () => {
       expect(await checker().check(subdomain)).toEqual([
         expect.objectContaining({ rule: 'S1', file: null }),
       ]);
+    },
+  );
+
+  it.each([
+    ['', S1_LENGTH],
+    ['a'.repeat(64), S1_LENGTH],
+    ['-demo', S1_HYPHEN],
+    ['demo-', S1_HYPHEN],
+    ['-', S1_HYPHEN],
+    ['demo klient', S1_MESSAGE],
+    ['demo-klient ', S1_MESSAGE],
+    [' demo-klient', S1_MESSAGE],
+    ['démo', S1_MESSAGE],
+    ['WWW', S1_MESSAGE],
+    ['-Demo', `${S1_MESSAGE} ${S1_HYPHEN}`],
+    [`${'a'.repeat(63)}-`, `${S1_LENGTH} ${S1_HYPHEN}`],
+    [`${'A'.repeat(64)}`, `${S1_MESSAGE} ${S1_LENGTH}`],
+  ])(
+    'Q01a postřeh 1: "%s" dá jednu chybu S1 s hláškou podle porušení: %s',
+    async (subdomain, message) => {
+      expect(await checker().check(subdomain)).toEqual([{ rule: 'S1', file: null, message }]);
     },
   );
 

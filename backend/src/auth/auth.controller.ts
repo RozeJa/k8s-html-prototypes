@@ -16,6 +16,7 @@ import type { AppConfig } from '../config/config';
 import { APP_CONFIG } from '../config/config.module';
 import { OidcService } from './oidc.service';
 import { requestOrigin } from './request';
+import { safeReturnTo } from './return-to';
 import { SessionService } from './session.service';
 
 const LOGIN_FAILED_PAGE =
@@ -33,7 +34,11 @@ export class AuthController {
   ) {}
 
   @Get('login')
-  async login(@Req() req: Request, @Res() res: Response): Promise<void> {
+  async login(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Query('returnTo') returnTo?: unknown,
+  ): Promise<void> {
     const login = await this.oidc.startLogin(this.origin(req)).catch((error) => {
       this.logger.error(`OIDC login could not start: ${String(error)}`);
       return null;
@@ -45,7 +50,10 @@ export class AuthController {
         .send('Přihlašovací služba je nedostupná, zkuste to znovu.');
       return;
     }
-    await this.sessions.addLogin(req, res, login.transaction);
+    await this.sessions.addLogin(req, res, {
+      ...login.transaction,
+      returnTo: safeReturnTo(returnTo),
+    });
     res.redirect(302, login.url);
   }
 
@@ -74,7 +82,7 @@ export class AuthController {
         return;
       }
     }
-    res.redirect(302, '/');
+    res.redirect(302, transaction?.returnTo ?? '/');
   }
 
   @Post('logout')

@@ -299,6 +299,8 @@ describe('B07: POST /api/prototypes/:id/versions (UC-02, SVC-02, SVC-05 až SVC-
       expect(mail.Text).toContain('Nová verze');
       expect(mail.Text).toMatch(/verze\W*3\b/i);
       expect(mail.Text).toContain(history[0].error!);
+      // Q01a postřeh 2: the prototype still serves version 2, so the link stays.
+      expect(mail.Text).toContain(urlOf('demo-klient'));
       expect(d.slack.requests).toEqual([]);
     });
 

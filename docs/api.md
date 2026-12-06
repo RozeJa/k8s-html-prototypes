@@ -7,15 +7,20 @@ Platí jen na `PORTAL_HOST`. JSON, časy jako ISO 8601 v UTC. Změnu kontraktu z
 
 | Metoda a cesta | Chování |
 |---|---|
-| `GET /auth/login` | 302 na autorizační endpoint IdP (code + PKCE, state a verifier v krátké cookie) |
-| `GET /auth/callback` | výměna kódu, nastaví session cookie, 302 na `/` |
+| `GET /auth/login?returnTo=` | 302 na autorizační endpoint IdP (code + PKCE, state, verifier a `returnTo` v krátké cookie) |
+| `GET /auth/callback` | výměna kódu, nastaví session cookie, 302 na `returnTo` přihlášení se stejným state |
 | `POST /auth/logout` | smaže session, `200 {"logoutUrl": string \| null}` (end_session IdP) |
 | `GET /auth/dev-login?login=&name=&email=` | jen při `AUTH_DEV_LOGIN=true`, nastaví session a 302 na `/`, jinak 404 |
 | `GET /api/me` | `200 {"login","name","email"}`, bez session `401` |
 
 - Každá cesta `/api/*` bez session vrací `401 {"message": "Nepřihlášen"}`.
-- Požadavek na SPA (`/`, `/prototypy/...`, `/historie`) bez session dostane `302 /auth/login` (FR-01).
+- Požadavek na SPA (`/`, `/prototypy/...`, `/historie`) bez session dostane `302 /auth/login` (FR-01),
+  mimo `/` s původní cestou a dotazem: `302 /auth/login?returnTo=%2Fhistorie%3Fod%3D...`.
   Statické soubory FE (`/assets/*`) jdou bez session.
+- `returnTo` je relativní cesta portálu: začíná jedním `/` (ne `//`, ne `/\`), jen tisknutelné ASCII
+  (cesta jak ji posílá prohlížeč, procentově kódovaná), nejvýš 512 znaků. Cokoli jiného (chybí,
+  absolutní adresa, schéma) vede po přihlášení na `/`. FE při `401` přesměruje na
+  `/auth/login?returnTo=<encodeURIComponent(pathname + search)>`.
 - Měnící požadavky (`POST`, `DELETE`) na `/api/*` a `POST /auth/logout` bez hlavičky `X-Portal-Request: 1`
   vrací `403`.
 
@@ -103,6 +108,10 @@ type Simulate = 'NEDOSTUPNOST' | 'CHYBA_ZAPISU' | 'CHYBA_MAZANI';
   vždy aspoň 2, `rule` = pravidlo, kterého je mezi vynechanými nejvíc, při shodě dřívější v pořadí
   K1-K6). Souhrnná položka se do `total` nepočítá. Souhrn pozná FE jen podle `total > errors.length`,
   `file: null` mají i S1-S3, K1-K3. Omezení je kvůli NFR-04 (FR-07 chce všechny chyby najednou).
+- S1 je vždy nejvýš jedna chyba. `message` skládá věty podle porušení v tomto pořadí, oddělené mezerou:
+  „Subdoména smí obsahovat jen malá písmena, číslice a pomlčku.“, „Subdoména musí mít 1 až 63
+  znaků.“, „Subdoména nesmí začínat ani končit pomlčkou.“ Backend subdoménu neořezává, mezeru
+  na kraji ořízne FE před odesláním.
 - `simulate` bez `DEMO_FAULTS=true`: `400`.
 - Neúspěšné nasazení (nedostupnost, chyba zápisu) je obchodní výsledek: `200` s `outcome: 'NEUSPECH'`.
   `currentVersionNumber` a `url` popisují skutečný stav i tehdy, když obnovení (SVC-06) selže

@@ -55,7 +55,9 @@ export class DeployOutcome {
       warnings.push(HISTORY_FAILED);
     }
     const { action, subdomain, versionNumber } = target;
-    const author = user.name || user.login;
+    // The login is what history and the UI show, the name alone would not find the entry.
+    const author =
+      user.name && user.name !== user.login ? `${user.name} (${user.login})` : user.login;
     const sent = await this.slack.send(
       action === 'SMAZANI'
         ? { action, subdomain, author }
@@ -106,7 +108,7 @@ export class DeployOutcome {
       action,
       versionNumber,
       error,
-      url: this.url(subdomain),
+      url: this.servedUrl(target),
     });
     steps.notified(STEP.email, sent);
     return this.result(target, steps, 'NEUSPECH', error, warnings);
@@ -151,6 +153,11 @@ export class DeployOutcome {
     return prototypeUrl(subdomain, this.config.prototypeDomain);
   }
 
+  // Nothing is served without a current version, a failed new prototype has no address.
+  private servedUrl({ subdomain, currentVersionNumber }: DeployTarget): string | null {
+    return currentVersionNumber === null ? null : this.url(subdomain);
+  }
+
   private result(
     target: DeployTarget,
     steps: StepLog,
@@ -164,8 +171,7 @@ export class DeployOutcome {
       action,
       prototypeId,
       subdomain,
-      // Nothing is served without a current version, a failed new prototype has no address.
-      url: currentVersionNumber === null ? null : this.url(subdomain),
+      url: this.servedUrl(target),
       versionNumber,
       currentVersionNumber,
       error,

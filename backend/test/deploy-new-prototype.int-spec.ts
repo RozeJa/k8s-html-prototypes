@@ -288,9 +288,19 @@ describe('B07: POST /api/prototypes (UC-01, SVC-01, SVC-02, SVC-05 až SVC-09)',
       const [text] = d.slack.texts();
       expect(text).toContain(urlOf('demo-klient'));
       expect(text).toMatch(/verze\W*1\b/i);
-      expect(text).toContain('Jan Novák');
+      expect(text).toContain('Autor: Jan Novák (jnovak)');
       expect(text).toContain('Úprava formuláře');
       await expectNoEmail(user.email);
+    });
+
+    it('Q01a postřeh 3, SVC-09: autor bez jména jiného než login je ve Slacku jen login jako v historii', async () => {
+      const plain = await d.t.loginAs(userWithMailbox('b07', 'jnovak', 'jnovak'));
+      await uploadNew(plain, 'demo-klient', { archive });
+
+      expect(d.slack.texts()).toHaveLength(1);
+      const [text] = d.slack.texts();
+      expect(text).toContain('Autor: jnovak\n');
+      expect(text).not.toContain('(jnovak)');
     });
 
     it('AK-25, NFR-02: nasazení projde a portál nevolá Kubernetes API, ani když běží v podu', async () => {
@@ -362,8 +372,8 @@ describe('B07: POST /api/prototypes (UC-01, SVC-01, SVC-02, SVC-05 až SVC-09)',
       await expectNoEmail(user.email);
     });
 
-    it('prázdná subdoména dá S1', async () => {
-      await expectRejected('', archive, [S1]);
+    it('prázdná subdoména dá S1 s hláškou o délce (Q01a postřeh 1)', async () => {
+      await expectRejected('', archive, [{ ...S1, message: 'Subdoména musí mít 1 až 63 znaků.' }]);
     });
 
     it('AK-04: subdoména www dá S2', async () => {
@@ -598,7 +608,10 @@ describe('B07: POST /api/prototypes (UC-01, SVC-01, SVC-02, SVC-05 až SVC-09)',
       expect(mail.Subject).toContain('demo-novy');
       expect(mail.Text).toContain('Nový prototyp');
       expect(mail.Text).toContain(entry.error!);
-      expect(mail.Text).toContain(urlOf('demo-novy'));
+      // Q01a postřeh 2: no link to a prototype that was not created, the e-mail says so.
+      expect(mail.Text).not.toContain(urlOf('demo-novy'));
+      expect(mail.Text).not.toMatch(/https?:\/\//);
+      expect(mail.Text).toMatch(/prototyp nevznikl/i);
       expect(d.slack.requests).toEqual([]);
     });
 

@@ -11,8 +11,10 @@ describe('formatDateTime', () => {
     expect(formatDateTime('2026-07-15T08:30:00Z')).toBe('15. 7. 2026 10:30');
   });
 
-  it('hodinu nedoplňuje nulou, minuty ano', () => {
-    expect(formatDateTime('2026-01-05T23:07:00Z')).toBe('6. 1. 2026 0:07');
+  // V mono sloupci pod sebou lícují jen hodiny stejné šířky (QE postřeh 9).
+  it('hodiny i minuty doplňuje nulou', () => {
+    expect(formatDateTime('2026-01-05T23:07:00Z')).toBe('6. 1. 2026 00:07');
+    expect(formatDateTime('2026-11-01T08:05:00Z')).toBe('1. 11. 2026 09:05');
   });
 });
 

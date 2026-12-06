@@ -245,7 +245,8 @@ describe('B09: DELETE /api/prototypes/:id (UC-04, SVC-04, SVC-08, SVC-09)', () =
       const [text] = d.slack.texts();
       expect(text).toMatch(/smaz/i);
       expect(text).toContain('demo-klient');
-      expect(text).toContain('Petra Dvořáková');
+      // Q01a postřeh 3: the login lets the reader find the change in history.
+      expect(text).toContain('Autor: Petra Dvořáková (pdvorak)');
       // The prototype no longer exists, a link would lead to 404 (SVC-09).
       expect(text).not.toMatch(/https?:\/\//);
       expect(text).not.toContain(hostOf('demo-klient'));

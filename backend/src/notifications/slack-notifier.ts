@@ -21,16 +21,18 @@ export type SlackMessage =
 const escape = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** Czech text per the SVC-09 table. */
+/** Czech text per the SVC-09 table, the action is the heading. */
 function format(message: SlackMessage): string {
+  const heading = `*${ACTION_LABELS[message.action]}*`;
   const author = `Autor: ${escape(message.author)}`;
   if (message.action === 'SMAZANI')
-    return [`*${ACTION_LABELS.SMAZANI}* prototypu ${escape(message.subdomain)}`, author].join('\n');
+    return [heading, `Subdoména: ${escape(message.subdomain)}`, author].join('\n');
 
   const description = message.description ? escape(message.description) : '(bez popisu)';
   const isReturn = message.action === 'NAVRAT_VERZE';
   return [
-    `*${ACTION_LABELS[message.action]}* prototypu ${message.url}`,
+    heading,
+    `Odkaz: ${message.url}`,
     isReturn ? `Aktuální je verze ${message.versionNumber}` : `Verze: ${message.versionNumber}`,
     author,
     `${isReturn ? 'Popis verze' : 'Popis změny'}: ${description}`,

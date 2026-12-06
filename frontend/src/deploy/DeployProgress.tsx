@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Box, LinearProgress, Stack, Typography } from '@mui/material';
 import type { UploadProgress } from '../api/client';
-import type { DeployResult } from '../api/types';
+import type { Action, DeployResult, Step } from '../api/types';
 import { formatDuration, formatSize } from '../format';
 import { ExternalLink } from '../layout/ExternalLink';
 import { colors, fonts } from '../theme';
@@ -32,7 +32,7 @@ export function DeployProgress({ result, upload }: DeployProgressProps) {
       {result ? <Box sx={{ height: 2, bgcolor: tone }} /> : <ProgressLine upload={upload} />}
       <Box sx={{ px: 2.5, pt: 1.5, pb: 2 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-          <Typography variant="overline">{result ? 'Výsledek nasazení' : 'Nasazení'}</Typography>
+          <Typography variant="overline">{result ? resultTitles[result.action] : 'Nasazení'}</Typography>
           <Box
             component="span"
             title="Čas od začátku"
@@ -95,6 +95,13 @@ function UploadState({ upload }: { upload: UploadProgress }) {
   );
 }
 
+const resultTitles: Record<Action, string> = {
+  NOVY_PROTOTYP: 'Výsledek nasazení',
+  NOVA_VERZE: 'Výsledek nasazení',
+  NAVRAT_VERZE: 'Výsledek návratu na verzi',
+  SMAZANI: 'Výsledek smazání',
+};
+
 function sentence({ outcome, action, versionNumber }: DeployResult): string {
   if (outcome === 'USPECH') {
     switch (action) {
@@ -146,17 +153,29 @@ function Result({ result }: { result: DeployResult }) {
   );
 }
 
-function StepLog({ steps }: { steps: DeployResult['steps'] }) {
+/** Log kroků. `failedOnly` ukáže jen kroky s chybou, čísla zůstanou podle pořadí v celém logu. */
+export function StepLog({
+  steps,
+  label = 'Kroky nasazení',
+  failedOnly = false,
+}: {
+  steps: Step[];
+  label?: string;
+  failedOnly?: boolean;
+}) {
+  const rows = steps
+    .map((step, i) => ({ step, number: i + 1 }))
+    .filter(({ step }) => !failedOnly || step.status === 'CHYBA');
   return (
     <Box
       component="ol"
-      aria-label="Kroky nasazení"
+      aria-label={label}
       sx={{ m: 0, p: 0, listStyle: 'none', fontFamily: fonts.mono, fontSize: 13, borderTop: rule }}
     >
-      {steps.map((step, i) => (
+      {rows.map(({ step, number }) => (
         <Box
           component="li"
-          key={i}
+          key={number}
           sx={{
             display: 'grid',
             gridTemplateColumns: '2ch 5ch minmax(0, 1fr)',
@@ -167,7 +186,7 @@ function StepLog({ steps }: { steps: DeployResult['steps'] }) {
           }}
         >
           <Box component="span" sx={{ color: colors.inkMuted }}>
-            {String(i + 1).padStart(2, '0')}
+            {String(number).padStart(2, '0')}
           </Box>
           <Box
             component="span"

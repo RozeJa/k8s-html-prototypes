@@ -41,8 +41,12 @@ describe('B02 bod 1, AK-01: přihlášení přes Keycloak (OIDC, code + PKCE)', 
 
   const browser = () => request.agent(t.url).host(localPortal);
 
-  async function startLogin(agent = browser()) {
-    const res = await agent.get('/auth/login').redirects(0).expect(302);
+  async function startLogin(agent = browser(), returnTo?: string) {
+    const res = await agent
+      .get('/auth/login')
+      .query(returnTo === undefined ? {} : { returnTo })
+      .redirects(0)
+      .expect(302);
     return { agent, res, authUrl: new URL(locationOf(res)) };
   }
 
@@ -137,6 +141,73 @@ describe('B02 bod 1, AK-01: přihlášení přes Keycloak (OIDC, code + PKCE)', 
 
     const home = await agent.get('/').expect(200);
     expect(home.text).toBe(dist.indexHtml);
+  });
+
+  describe('Q01a postřeh 5: návrat na původní adresu po přihlášení', () => {
+    /** Where the callback sends the user after logging in started with `returnTo`. */
+    async function landing(returnTo?: string, agent = browser()): Promise<string> {
+      const { authUrl } = await startLogin(agent, returnTo);
+      const res = await agent
+        .get(await callbackPath(authUrl))
+        .redirects(0)
+        .expect(302);
+      expect(findSetCookie(res, SESSION_COOKIE)?.value).toBeTruthy();
+      return locationOf(res);
+    }
+
+    it.each([
+      '/historie',
+      `/prototypy/0b9e6c1e-7f2a-4a57-9d55-3f1f5e1c2a10`,
+      '/historie?subdomain=demo-klient&od=2026-11-01',
+      '/prototypy/novy#x',
+    ])('relativní cesta %s: po přihlášení 302 přesně na ni', async (returnTo) => {
+      expect(await landing(returnTo)).toBe(returnTo);
+    });
+
+    it.each([
+      ['bez returnTo', undefined],
+      ['prázdné', ''],
+      ['jiný web přes //', '//evil.example/'],
+      ['jiný web přes /\\', '/\\evil.example/'],
+      ['jiný web přes \\\\', '\\\\evil.example/'],
+      ['absolutní https', 'https://evil.example/'],
+      ['absolutní na portál', `http://${localPortal}/historie`],
+      ['schéma javascript', 'javascript:alert(1)'],
+      ['bez lomítka', 'historie'],
+      ['tabulátor, který prohlížeč z cesty vypustí', '/\t/evil.example/'],
+      ['konec řádku', '/\r\nSet-Cookie: x=1'],
+      ['příliš dlouhá', `/${'a'.repeat(4000)}`],
+    ])('otevřené přesměrování: %s vede po přihlášení na /', async (_name, returnTo) => {
+      expect(await landing(returnTo)).toBe('/');
+    });
+
+    it('returnTo patří k přihlášení se stejným state, souběžné přihlášení v jiném panelu ho nepřepíše', async () => {
+      const agent = browser();
+      const first = await startLogin(agent, '/historie');
+      await startLogin(agent, '/prototypy/novy');
+
+      const res = await agent
+        .get(await callbackPath(first.authUrl))
+        .redirects(0)
+        .expect(302);
+      expect(locationOf(res)).toBe('/historie');
+    });
+
+    it('SPA bez session, přihlášení a návrat na hluboký odkaz', async () => {
+      const agent = browser();
+      const deep = '/historie?subdomain=demo-klient';
+      const gate = await agent.get(deep).redirects(0).expect(302);
+
+      const login = await agent.get(locationOf(gate)).redirects(0).expect(302);
+      const res = await agent
+        .get(await callbackPath(new URL(locationOf(login))))
+        .redirects(0)
+        .expect(302);
+
+      expect(locationOf(res)).toBe(deep);
+      const page = await agent.get(deep).expect(200);
+      expect(page.text).toBe(dist.indexHtml);
+    });
   });
 
   it('callback s jiným state session nevytvoří', async () => {

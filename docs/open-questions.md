@@ -346,3 +346,11 @@ v `deploy/k8s` není žádná Role ani RoleBinding, kód Kubernetes API nevolá 
 **Dopad, když neplatí:** AK-25 je v reportu jen částečně ověřené; Jan po nasazení spustí runbook
 kap. 5 (AK-25) a výsledek připíše sem.
 **Odpověď:** (doplní se)
+
+## Q-Q01a-1 Q01a Jak má být autor uveden ve zprávě do Slacku?
+**Předpoklad:** `Jméno (login)`, např. „Jan Novák (jnovak)“; bez jména jen login. SVC-09 říká jen
+„autor“.
+**Odůvodnění:** obchod zná spíš jména, historie a UI ukazují login (postřeh 3 v `docs/qe-report.md`).
+Oba údaje dohromady stačí na obojí.
+**Dopad, když neplatí:** jeden řádek v `backend/src/deploy/deploy-outcome.ts` a testy autora.
+**Odpověď:** (doplní se)

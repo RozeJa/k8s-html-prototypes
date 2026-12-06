@@ -142,6 +142,21 @@ describe('výsledek NEUSPECH', () => {
   });
 });
 
+describe('nadpis výsledku podle akce (QE postřeh 10)', () => {
+  it.each<[string, string, DeployResult]>([
+    ['nový prototyp', 'Výsledek nasazení', deployResults.newPrototypeOk],
+    ['nová verze', 'Výsledek nasazení', deployResults.newVersionWriteFailed],
+    ['návrat na verzi', 'Výsledek návratu na verzi', deployResults.rollbackUnavailable],
+    ['smazání', 'Výsledek smazání', deployResults.deleteFailed],
+  ])('%s má nadpis „%s“', (_, title, result) => {
+    renderProgress({ result });
+
+    expect(within(region()).getByText(title)).toBeInTheDocument();
+    for (const other of ['Výsledek nasazení', 'Výsledek návratu na verzi', 'Výsledek smazání'])
+      if (other !== title) expect(within(region()).queryByText(other)).not.toBeInTheDocument();
+  });
+});
+
 describe('vzhled logu podle docs/design.md', () => {
   it('kroky jsou v IBM Plex Mono, stav ok zeleně a chyba červeně', () => {
     renderProgress({ result: deployResults.newPrototypeUnavailable });

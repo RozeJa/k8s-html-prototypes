@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  Stack,
   Table,
   TableBody,
   TableCell,
@@ -13,23 +14,26 @@ import {
 } from '@mui/material';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router';
 import { usePrototypes } from '../api/queries';
-import type { PrototypeListItem } from '../api/types';
+import type { PrototypeListItem, Step } from '../api/types';
+import { StepLog } from '../deploy/DeployProgress';
 import { formatDateTime } from '../format';
 import { ExternalLink } from '../layout/ExternalLink';
 import { LoadAlert } from '../layout/LoadAlert';
 import { PageTitle } from '../layout/PageTitle';
 import { colors, fitColumn, focusRing, fonts, monoCell } from '../theme';
 
-/** Stav navigace z detailu po úspěšném smazání. */
+/** Stav navigace z detailu po úspěšném smazání, s upozorněními a kroky výsledku (SVC-08). */
 export interface DeletedState {
   deleted: string;
+  warnings: string[];
+  steps: Step[];
 }
 
 export function PrototypeListPage() {
   const prototypes = usePrototypes();
   const location = useLocation();
   const navigate = useNavigate();
-  const [deleted] = useState((location.state as DeletedState | null)?.deleted);
+  const [deleted] = useState(location.state as DeletedState | null);
   const deletedRef = useRef<HTMLDivElement>(null);
 
   // Fokus z detailu spadl na body a vložený status s textem čtečka často neohlásí.
@@ -57,19 +61,34 @@ export function PrototypeListPage() {
         </Typography>
       )}
       {deleted && (
-        <Alert
-          severity="success"
-          role="status"
-          tabIndex={-1}
-          ref={deletedRef}
-          sx={{ mb: 2, '&:focus-visible': focusRing }}
-        >
-          Prototyp{' '}
-          <Box component="span" sx={{ fontFamily: fonts.mono }}>
-            {deleted}
-          </Box>{' '}
-          byl smazán.
-        </Alert>
+        <Stack spacing={1} sx={{ mb: 2 }}>
+          <Alert
+            severity="success"
+            role="status"
+            tabIndex={-1}
+            ref={deletedRef}
+            sx={{ '&:focus-visible': focusRing }}
+          >
+            Prototyp{' '}
+            <Box component="span" sx={{ fontFamily: fonts.mono }}>
+              {deleted.deleted}
+            </Box>{' '}
+            byl smazán.
+          </Alert>
+          {deleted.warnings.map((warning) => (
+            <Alert key={warning} severity="warning">
+              {warning}
+            </Alert>
+          ))}
+          {deleted.steps.some((step) => step.status === 'CHYBA') && (
+            <div>
+              <Typography variant="overline" component="h2" sx={{ display: 'block', mb: 0.5 }}>
+                Kroky s chybou
+              </Typography>
+              <StepLog steps={deleted.steps} label="Kroky s chybou" failedOnly />
+            </div>
+          )}
+        </Stack>
       )}
       {prototypes.isError && (
         <LoadAlert subject="Seznam prototypů" error={prototypes.error} stale={!!prototypes.data} />

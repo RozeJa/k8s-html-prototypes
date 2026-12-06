@@ -65,7 +65,11 @@ function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { c
 
   const deploy = useMutation({
     mutationFn: (form: FormData) => apiUpload<DeployResult>(endpoint, form, setUpload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['prototypes'] }),
+    onSuccess: () => {
+      // Simulace platí jen pro nasazení, které proběhlo; po 422 se nic nenasadilo a zůstane.
+      setSimulate('');
+      return queryClient.invalidateQueries({ queryKey: ['prototypes'] });
+    },
     onError: (error) => {
       if (!checkFailureOf(error)) return;
       // FR-07: subdoména a popis zůstanou, archiv se vybírá znovu.
@@ -77,13 +81,19 @@ function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { c
   const pending = deploy.isPending;
   const result = deploy.data;
   const checkFailure = checkFailureOf(deploy.error);
+  const subdomainInvalid = !!checkFailure?.errors.some((e) => e.rule.startsWith('S'));
   const canSubmit = !!file && (!!fixedHost || subdomain.trim() !== '') && !pending;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!canSubmit || !file) return;
     const form = new FormData();
-    if (!fixedHost) form.append('subdomain', subdomain);
+    if (!fixedHost) {
+      // Mezery z vložení ze schránky; pole ukáže, co skutečně odešlo.
+      const trimmed = subdomain.trim();
+      setSubdomain(trimmed);
+      form.append('subdomain', trimmed);
+    }
     if (description.trim()) form.append('description', description.trim());
     if (simulate) form.append('simulate', simulate);
     // Soubor poslední, backend tak má textová pole dřív než data archivu.
@@ -110,6 +120,7 @@ function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { c
               value={subdomain}
               onChange={(event) => setSubdomain(event.target.value)}
               disabled={pending}
+              error={subdomainInvalid}
               fullWidth
               slotProps={{
                 // Text vstupu doprava, aby se zadaná subdoména napojila na pevnou příponu.

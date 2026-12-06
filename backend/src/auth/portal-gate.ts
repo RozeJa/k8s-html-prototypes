@@ -4,6 +4,7 @@ import type { AppConfig } from '../config/config';
 import { APP_CONFIG } from '../config/config.module';
 import { sendAsset, sendIndex } from '../frontend/frontend';
 import type { PortalRequest } from './request';
+import { loginPath } from './return-to';
 import { SessionService } from './session.service';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -39,7 +40,7 @@ export class PortalGate {
       const user = await this.sessions.readUser(req);
       if (!user) {
         if (api || !read) res.status(401).json({ message: 'Nepřihlášen' });
-        else res.redirect(302, '/auth/login');
+        else res.redirect(302, loginPath(req.originalUrl));
         return;
       }
       req.user = user;

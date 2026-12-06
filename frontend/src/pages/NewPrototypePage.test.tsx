@@ -177,6 +177,25 @@ describe('odeslání', () => {
     await waitFor(() => expect(capture.last()?.get('subdomain')).toBe('Demo_Klient'));
   });
 
+  it('subdoménu před odesláním ořízne o mezery na krajích (QE postřeh 1)', async () => {
+    const capture = captureFormData();
+    const { user } = renderApp(PATH);
+
+    await submit(user, { subdomain: '  demo-novy ' });
+
+    await waitFor(() => expect(capture.last()?.get('subdomain')).toBe('demo-novy'));
+  });
+
+  it('po oříznutí ukáže v poli subdoménu tak, jak odešla', async () => {
+    respondWith(422, checkErrors);
+    const { user } = renderApp(PATH);
+
+    await submit(user, { subdomain: ' Demo_Klient  ' });
+
+    await findCheckErrors();
+    expect(await subdomainField()).toHaveValue('Demo_Klient');
+  });
+
   it('během požadavku ukáže „Probíhá nasazení“ a znovu odeslat nejde', async () => {
     const response = deferred();
     server.use(
@@ -311,6 +330,47 @@ describe('kontrola neprošla (422, FR-07)', () => {
     expect(within(items[0]).getByText('S1')).toBeInTheDocument();
   });
 
+  it.each(['S1', 'S2', 'S3'] as const)('chyba %s zvýrazní pole subdomény (QE postřeh 10)', async (rule) => {
+    respondWith(422, { errors: [{ rule, file: null, message: 'Subdoména nevyhovuje.' }], total: 1 });
+    const { user } = renderApp(PATH);
+
+    await submit(user);
+
+    await findCheckErrors();
+    expect(await subdomainField()).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('jen chyby archivu pole subdomény nezvýrazní', async () => {
+    respondWith(422, { errors: checkErrors.errors.filter((e) => e.rule.startsWith('K')), total: 3 });
+    const { user } = renderApp(PATH);
+
+    await submit(user);
+
+    await findCheckErrors();
+    expect(await subdomainField()).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('po novém odeslání zvýraznění zmizí s chybami', async () => {
+    respondWith(422, checkErrors);
+    const { user } = renderApp(PATH);
+    await submit(user);
+    await findCheckErrors();
+
+    const response = deferred();
+    server.use(
+      http.post('/api/prototypes', async () => {
+        await response.promise;
+        return HttpResponse.json(deployResults.newPrototypeUnavailable);
+      }),
+    );
+    await user.upload(archiveInput(), zipFile('opraveny.zip'));
+    await user.click(submitButton());
+
+    await within(await findProgress()).findByText('Probíhá nasazení');
+    expect(await subdomainField()).toHaveAttribute('aria-invalid', 'false');
+    response.resolve();
+  });
+
   it('422 bez total spočítá chyby podle seznamu', async () => {
     respondWith(422, { errors: checkErrors.errors });
     const { user } = renderApp(PATH);
@@ -376,14 +436,14 @@ describe('další chyby požadavku', () => {
     expect(await within(main()).findByRole('alert')).toHaveTextContent('Server je nedostupný.');
   });
 
-  it('401 přesměruje na přihlášení', async () => {
-    const assign = mockLocationAssign();
+  it('401 přesměruje na přihlášení s návratem na formulář', async () => {
+    const assign = mockLocationAssign(PATH);
     respondWith(401, { message: 'Nepřihlášen' });
     const { user } = renderApp(PATH);
 
     await submit(user);
 
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('/auth/login'));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/auth/login?returnTo=%2Fprototypy%2Fnovy'));
   });
 });
 
@@ -422,6 +482,34 @@ describe('simulace chyby (demoFaults)', () => {
 
     await waitFor(() => expect(capture.sent).toHaveLength(1));
     expect(capture.last()!.get('simulate')).toBe(value);
+  });
+
+  it('po dokončeném nasazení se volba vrátí na „Žádná“ a nový pokus simulaci neodešle (QE postřeh 4)', async () => {
+    configWith({ demoFaults: true });
+    respondWith(200, deployResults.newPrototypeUnavailable);
+    const capture = captureFormData();
+    const { user } = renderApp(PATH);
+
+    await user.click(await within(main()).findByRole('radio', { name: 'Nedostupnost' }));
+    await submit(user);
+
+    await within(main()).findByRole('heading', { name: 'Nasazení se nezdařilo' });
+    expect(within(main()).getByRole('radio', { name: 'Žádná' })).toBeChecked();
+    await user.click(submitButton());
+    await waitFor(() => expect(capture.sent).toHaveLength(2));
+    expect(capture.last()!.has('simulate')).toBe(false);
+  });
+
+  it('když kontrola neprošla (422), nasazení neproběhlo a volba simulace zůstane', async () => {
+    configWith({ demoFaults: true });
+    respondWith(422, checkErrors);
+    const { user } = renderApp(PATH);
+
+    await user.click(await within(main()).findByRole('radio', { name: 'Nedostupnost' }));
+    await submit(user);
+
+    await findCheckErrors();
+    expect(within(main()).getByRole('radio', { name: 'Nedostupnost' })).toBeChecked();
   });
 
   it('„Žádná“ simulate neposílá', async () => {

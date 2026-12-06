@@ -8,14 +8,17 @@ import { ACTION_LABELS, describeError, oneLine, type NotificationResult } from '
 /** Deletion has no availability test and sends no e-mail (SVC-04, FR-15). */
 export type FailedAction = Exclude<Action, 'SMAZANI'>;
 
-/** SVC-07. `url` is the prototype address, `https://<sub>.<doména>/`. */
+/**
+ * SVC-07. `url` is the prototype address, `https://<sub>.<doména>/`, `null` when nothing is served
+ * there, i.e. a new prototype was not created.
+ */
 export interface FailureEmail {
   to: string;
   subdomain: string;
   action: FailedAction;
   versionNumber: number;
   error: string;
-  url: string;
+  url: string | null;
 }
 
 const SEND_FAILED = 'E-mail o chybě se autorovi nepodařilo odeslat.';
@@ -50,7 +53,7 @@ export class EmailNotifier {
       `Subdoména: ${email.subdomain}`,
       `Akce: ${ACTION_LABELS[email.action]}`,
       `Verze: ${email.versionNumber}`,
-      `Odkaz: ${email.url}`,
+      email.url ? `Odkaz: ${email.url}` : 'Prototyp nevznikl, na subdoméně nic neběží.',
       `Popis chyby: ${email.error}`,
     ];
     const logLine = oneLine(`[EMAIL] Komu: ${email.to || '(bez e-mailu)'}, ${facts.join(', ')}`);

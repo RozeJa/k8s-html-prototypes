@@ -114,12 +114,18 @@ function LoadedDetail({ detail, refreshError }: { detail: PrototypeDetail; refre
     },
     // Akce zůstanou neaktivní, dokud nedorazí čerstvá data, aby nešlo kliknout na zastaralý řádek.
     onSuccess: async (result) => {
+      // Simulace platí jen pro akci, která proběhla, další klik už ji opakovat nemá.
+      setRollbackSimulate('');
       if (result.action !== 'SMAZANI' || result.outcome !== 'USPECH') return refresh();
       // Seznam bez smazaného hned, ne až po novém načtení.
       queryClient.setQueryData<PrototypeListItem[]>(['prototypes'], (list) =>
         list?.filter((p) => p.id !== detail.id),
       );
-      const state: DeletedState = { deleted: result.subdomain };
+      const state: DeletedState = {
+        deleted: result.subdomain,
+        warnings: result.warnings,
+        steps: result.steps,
+      };
       await navigate('/', { state });
       queryClient.removeQueries({ queryKey: ['prototypes', detail.id], exact: true });
       return queryClient.invalidateQueries({ queryKey: ['prototypes'], exact: true });

@@ -26,8 +26,15 @@ function parseBody(text: string): unknown {
   }
 }
 
+/** Po přihlášení se backend vrátí na `returnTo`, přijme jen relativní cestu portálu. */
+function loginUrl(): string {
+  const { pathname, search } = window.location;
+  const returnTo = pathname + search;
+  return returnTo === '/' ? LOGIN_PATH : `${LOGIN_PATH}?returnTo=${encodeURIComponent(returnTo)}`;
+}
+
 function redirectToLogin(): Promise<never> {
-  window.location.assign(LOGIN_PATH);
+  window.location.assign(loginUrl());
   // Stránka odchází na přihlášení, chybový stav by jen probliknul.
   return new Promise<never>(() => {});
 }

@@ -4,7 +4,12 @@ import { APP_CONFIG } from '../config/config.module';
 import { PrismaClient } from '../generated/prisma/client';
 import { checkUnavailable, type CheckError } from './check-error';
 
-const DNS_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+/** S1 split by what is wrong, so the user knows what to fix; all apply at once. */
+const S1_RULES: [violated: (subdomain: string) => boolean, message: string][] = [
+  [(s) => /[^a-z0-9-]/.test(s), 'Subdoména smí obsahovat jen malá písmena, číslice a pomlčku.'],
+  [(s) => s.length < 1 || s.length > 63, 'Subdoména musí mít 1 až 63 znaků.'],
+  [(s) => s.startsWith('-') || s.endsWith('-'), 'Subdoména nesmí začínat ani končit pomlčkou.'],
+];
 
 /** S3, also when a concurrent upload takes the subdomain after the check (unique index). */
 export const subdomainTaken = (): CheckError => ({
@@ -29,14 +34,8 @@ export class SubdomainChecker {
    */
   async check(subdomain: string): Promise<CheckError[]> {
     // S2 and S3 compare against valid labels only, an invalid one cannot be reserved or taken.
-    if (!DNS_LABEL.test(subdomain))
-      return [
-        {
-          rule: 'S1',
-          file: null,
-          message: 'Subdoména smí obsahovat jen malá písmena, číslice a pomlčku.',
-        },
-      ];
+    const s1 = S1_RULES.filter(([violated]) => violated(subdomain)).map(([, message]) => message);
+    if (s1.length) return [{ rule: 'S1', file: null, message: s1.join(' ') }];
 
     const errors: CheckError[] = [];
     if (this.isReserved(subdomain))

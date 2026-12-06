@@ -2,7 +2,8 @@ const dateTime = new Intl.DateTimeFormat('cs-CZ', {
   day: 'numeric',
   month: 'numeric',
   year: 'numeric',
-  hour: 'numeric',
+  // Hodiny se dvěma číslicemi, aby časy v mono sloupci lícovaly.
+  hour: '2-digit',
   minute: '2-digit',
 });
 
@@ -15,7 +16,7 @@ const pluralRules = new Intl.PluralRules('cs-CZ');
 
 const sizeUnits = ['B', 'kB', 'MB', 'GB'];
 
-/** ISO čas na `1. 11. 2026 14:05` v místním čase. */
+/** ISO čas na `1. 11. 2026 14:05` (`09:05`) v místním čase. */
 export function formatDateTime(iso: string): string {
   // ICU v některých prohlížečích vkládá nezlomitelné mezery, design počítá s obyčejnými.
   return dateTime.format(new Date(iso)).replace(/\s/g, ' ');

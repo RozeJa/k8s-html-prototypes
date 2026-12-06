@@ -105,6 +105,20 @@ describe('B06: EmailNotifier (SVC-07, FR-15)', () => {
       expect(Text.indexOf(lines[0])).toBeLessThan(Text.indexOf(lines[1]));
     });
 
+    it('Q01a postřeh 2, SVC-07: bez adresy (prototyp nevznikl) e-mail neodkazuje, ale říká, že prototyp nevznikl', async () => {
+      const email = sent(failure({ action: 'NOVY_PROTOTYP', versionNumber: 1, url: null }));
+
+      await expect(notifier().sendFailure(email)).resolves.toEqual({ status: 'SENT' });
+
+      const { Text } = await waitForMessage(email.to);
+      expect(Text).toContain(email.subdomain);
+      expect(Text).toContain('Nový prototyp');
+      expect(Text).toMatch(version(1));
+      expect(Text).toContain(email.error);
+      expect(Text).not.toMatch(/https?:\/\/|proto\.localhost/);
+      expect(Text).toMatch(/prototyp nevznikl/i);
+    });
+
     it('B06-AK1: jeden e-mail na jedno volání', async () => {
       const email = sent(failure());
 

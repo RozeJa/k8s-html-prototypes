@@ -94,6 +94,33 @@ describe('B06: SlackNotifier (SVC-09, FR-18)', () => {
       expect(text).not.toContain('proto.localhost');
     });
 
+    it.each([
+      [
+        'NOVY_PROTOTYP',
+        deployment('NOVY_PROTOTYP', 'Úprava formuláře', 1),
+        `*Nový prototyp*\nOdkaz: ${URL_DEMO}\nVerze: 1\nAutor: ${AUTHOR}\nPopis změny: Úprava formuláře`,
+      ],
+      [
+        'NOVA_VERZE',
+        deployment('NOVA_VERZE', 'Úprava formuláře', 3),
+        `*Nová verze*\nOdkaz: ${URL_DEMO}\nVerze: 3\nAutor: ${AUTHOR}\nPopis změny: Úprava formuláře`,
+      ],
+      [
+        'NAVRAT_VERZE',
+        deployment('NAVRAT_VERZE', 'První návrh', 1),
+        `*Návrat na verzi*\nOdkaz: ${URL_DEMO}\nAktuální je verze 1\nAutor: ${AUTHOR}\nPopis verze: První návrh`,
+      ],
+      ['SMAZANI', deletion, `*Smazání*\nSubdoména: demo-klient\nAutor: ${AUTHOR}`],
+    ])(
+      'Q01a postřeh 3: %s: akce jako nadpis bez zdvojení „prototypu“',
+      async (_action, message, expected) => {
+        const text = await sendAndRead(message);
+
+        expect(text).toBe(expected);
+        expect(text).not.toMatch(/prototypu/);
+      },
+    );
+
     it.each(['NOVY_PROTOTYP', 'NOVA_VERZE', 'NAVRAT_VERZE'] as const)(
       'B06-AK2: %s s popisem null: bez "null" a "undefined", ostatní údaje zůstanou',
       async (action) => {

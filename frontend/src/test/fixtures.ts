@@ -296,6 +296,23 @@ export const deployResults = {
       ok('Odeslat notifikaci do Slacku'),
     ],
   },
+  /** SVC-08 u smazání: prototyp je pryč, záznam v historii chybí a Slack selhal. */
+  deleteWithWarnings: {
+    outcome: 'USPECH',
+    action: 'SMAZANI',
+    prototypeId: demoKlient.id,
+    subdomain: demoKlient.subdomain,
+    url: null,
+    versionNumber: null,
+    currentVersionNumber: null,
+    error: null,
+    warnings: ['Záznam v historii se nepodařilo zapsat.'],
+    steps: [
+      ok('Smazat prototyp a uvolnit subdoménu', 'Smazáno 85 objektů'),
+      failed('Zapsat změnu do historie nasazení', 'Databáze neodpověděla.'),
+      failed('Odeslat notifikaci do Slacku', 'webhook vrátil HTTP 500'),
+    ],
+  },
   deleteFailed: {
     outcome: 'NEUSPECH',
     action: 'SMAZANI',

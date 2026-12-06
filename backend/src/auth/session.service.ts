@@ -6,6 +6,7 @@ import { EncryptJWT, jwtDecrypt, type JWTPayload } from 'jose';
 import type { AppConfig } from '../config/config';
 import { APP_CONFIG } from '../config/config.module';
 import { requestOrigin, type SessionUser } from './request';
+import { safeReturnTo } from './return-to';
 
 const SESSION_SECONDS = 8 * 60 * 60;
 const LOGIN_SECONDS = 10 * 60;
@@ -28,6 +29,9 @@ export interface LoginTransaction {
   nonce: string;
   verifier: string;
 }
+
+/** A started login with the portal path to return to afterwards. */
+export type PendingLogin = LoginTransaction & { returnTo: string };
 
 /** Encrypted cookies (JWE, dir + A256GCM) keyed by SESSION_SECRET; nothing is stored server-side. */
 @Injectable()
@@ -59,13 +63,13 @@ export class SessionService {
   }
 
   /** Keeps logins started earlier, so a tab that started first can still finish. */
-  async addLogin(req: Request, res: Response, transaction: LoginTransaction): Promise<void> {
+  async addLogin(req: Request, res: Response, transaction: PendingLogin): Promise<void> {
     const pending = [transaction, ...(await this.readLogins(req))].slice(0, MAX_PENDING_LOGINS);
     await this.write(req, res, 'login', { pending }, LOGIN_SECONDS);
   }
 
   /** Removes and returns the login started with `state`, others stay pending. */
-  async takeLogin(req: Request, res: Response, state: string): Promise<LoginTransaction | null> {
+  async takeLogin(req: Request, res: Response, state: string): Promise<PendingLogin | null> {
     const pending = await this.readLogins(req);
     const rest = pending.filter((t) => t.state !== state);
     if (rest.length) await this.write(req, res, 'login', { pending: rest }, LOGIN_SECONDS);
@@ -73,14 +77,19 @@ export class SessionService {
     return pending.find((t) => t.state === state) ?? null;
   }
 
-  private async readLogins(req: Request): Promise<LoginTransaction[]> {
+  private async readLogins(req: Request): Promise<PendingLogin[]> {
     const isLogin = (t: unknown): t is LoginTransaction =>
       ['state', 'nonce', 'verifier'].every(
         (key) => typeof (t as Record<string, unknown> | null)?.[key] === 'string',
       );
+    // A cookie from before returnTo existed, or a tampered one, returns home.
     return (
       (await this.read(req, 'login', ({ pending }) =>
-        Array.isArray(pending) ? pending.filter(isLogin) : null,
+        Array.isArray(pending)
+          ? pending
+              .filter(isLogin)
+              .map((t) => ({ ...t, returnTo: safeReturnTo((t as Partial<PendingLogin>).returnTo) }))
+          : null,
       )) ?? []
     );
   }

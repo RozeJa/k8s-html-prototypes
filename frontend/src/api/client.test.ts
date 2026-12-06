@@ -65,6 +65,28 @@ describe('API klient', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/auth/login'));
   });
 
+  it('401 předá v returnTo cestu a query stránky, na kterou se po přihlášení vrátit', async () => {
+    const assign = mockLocationAssign('/historie?subdomena=demo-klient&od=2026-11-01');
+    server.use(http.get('/api/me', () => HttpResponse.json({ message: 'Nepřihlášen' }, { status: 401 })));
+
+    void apiGet('/api/me').catch(() => {});
+
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith(
+        `/auth/login?returnTo=${encodeURIComponent('/historie?subdomena=demo-klient&od=2026-11-01')}`,
+      ),
+    );
+  });
+
+  it('401 na hlavní stránce returnTo neposílá, backend se vrací na / sám', async () => {
+    const assign = mockLocationAssign('/');
+    server.use(http.get('/api/me', () => HttpResponse.json({ message: 'Nepřihlášen' }, { status: 401 })));
+
+    void apiGet('/api/me').catch(() => {});
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/auth/login'));
+  });
+
   it('401 u měnícího požadavku také přesměruje na /auth/login', async () => {
     const assign = mockLocationAssign();
     server.use(

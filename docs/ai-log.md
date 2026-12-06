@@ -551,3 +551,11 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
   počítaly jen s úspěchem bez upozornění. 13 nesouladů procesu a aplikace pro protokol.
 - **Rozhodnutí hlavního agenta:** opravný ticket Q01a (N1 a postřehy 1-5, 9, 10), postřehy 6-8, 11,
   13 neopravovat. plan.md opraven na `imagePullPolicy: Never`.
+
+## 2026-12-06 Q01a hotovo; P01 protokol
+
+- BE 809/809, FE 307/307. N1 opravena (upozornění po smazání), konkrétní hlášky S1, e-mail
+  o nevzniklém prototypu bez mrtvého odkazu, Slack bez zdvojení s autorem „Jméno (login)“
+  (Q-Q01a-1), návrat na původní adresu po přihlášení s ochranou proti otevřenému přesměrování.
+- Bez dalšího review a QE kola: opravy jsou malé, každá s testem, který bez ní padal.
+- Protokol `docs/protokol.md` sestavil hlavní agent, PDF přes `docs/protokol-pdf.py` (2 strany).

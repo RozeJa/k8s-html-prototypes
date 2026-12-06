@@ -38,12 +38,25 @@ describe('B02: ochrana portálu a servírování sestaveného FE', () => {
   const user = () => t.loginAs('jnovak');
 
   describe('SPA cesty (FR-01)', () => {
-    it.each([...spaPaths, '/neznama/cesta'])(
-      'AK-01: bez session %s přesměruje 302 na /auth/login',
+    it('AK-01: bez session / přesměruje 302 na /auth/login', async () => {
+      const res = await t.portal().get('/').redirects(0).expect(302);
+
+      expect(locationOf(res)).toBe('/auth/login');
+    });
+
+    it.each([
+      ...spaPaths.slice(1),
+      '/neznama/cesta',
+      '/historie?subdomain=demo-klient&od=2026-11-01',
+    ])(
+      'AK-01, Q01a postřeh 5: bez session %s přesměruje 302 na /auth/login s původní cestou v returnTo',
       async (path) => {
         const res = await t.portal().get(path).redirects(0).expect(302);
 
-        expect(locationOf(res)).toBe('/auth/login');
+        const location = new URL(locationOf(res), 'http://portal.invalid');
+        expect(location.pathname).toBe('/auth/login');
+        expect([...location.searchParams.keys()]).toEqual(['returnTo']);
+        expect(location.searchParams.get('returnTo')).toBe(path);
       },
     );
 

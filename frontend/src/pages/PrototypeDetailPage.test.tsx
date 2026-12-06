@@ -225,7 +225,7 @@ describe('historie prototypu (AK-21)', () => {
       'Nový prototyp',
     ]);
     const [time, user, , version, outcome, error] = cells(rows[0]);
-    expect(time).toHaveTextContent(/^4\. 11\. 2026 8:45$/);
+    expect(time).toHaveTextContent(/^4\. 11\. 2026 08:45$/);
     expect(user).toHaveTextContent(/^pdvorak$/);
     expect(version).toHaveTextContent(/^v2$/);
     expect(outcome).toHaveTextContent(/^úspěch$/i);
@@ -545,6 +545,38 @@ describe('simulace chyby (demoFaults)', () => {
     expect(seen.body).toEqual({ versionNumber: 1 });
   });
 
+  it('po dokončeném návratu se volba vrátí na „Žádná“ a další návrat simulaci neodešle (QE postřeh 4)', async () => {
+    configWith({ demoFaults: true });
+    const seen = rollback(deployResults.rollbackUnavailable);
+    const { user } = renderApp(PATH);
+    const group = await within(main()).findByRole('radiogroup', { name: 'Simulace chyby' });
+    await findVersions();
+
+    await user.click(within(group).getByRole('radio', { name: 'Nedostupnost' }));
+    await user.click(setCurrentButton(1)!);
+
+    await within(main()).findByRole('heading', { name: 'Návrat na verzi 1 se nezdařil' });
+    expect(within(group).getByRole('radio', { name: 'Žádná' })).toBeChecked();
+    await waitFor(() => expect(setCurrentButton(1)).toBeEnabled());
+    await user.click(setCurrentButton(1)!);
+    await waitFor(() => expect(seen.calls).toBe(2));
+    expect(seen.body).toEqual({ versionNumber: 1 });
+  });
+
+  it('když návrat vůbec neproběhl (chyba požadavku), volba simulace zůstane', async () => {
+    configWith({ demoFaults: true });
+    server.use(http.post('/api/prototypes/:id/current-version', () => HttpResponse.error()));
+    const { user } = renderApp(PATH);
+    const group = await within(main()).findByRole('radiogroup', { name: 'Simulace chyby' });
+    await findVersions();
+
+    await user.click(within(group).getByRole('radio', { name: 'Nedostupnost' }));
+    await user.click(setCurrentButton(1)!);
+
+    await within(main()).findByRole('alert');
+    expect(within(group).getByRole('radio', { name: 'Nedostupnost' })).toBeChecked();
+  });
+
   it('v dialogu smazání nabídne žádnou a chybu mazání a zvolenou odešle jako CHYBA_MAZANI', async () => {
     configWith({ demoFaults: true });
     const seen = remove(deployResults.deleteFailed);
@@ -666,7 +698,7 @@ describe('po chybě požadavku se detail znovu načte (review F04)', () => {
 
 describe('hláška o smazání jen jednou (review F04)', () => {
   /** Ze seznamu na detail demo-klient a smazat. Detail po smazání vrací 404. */
-  async function deleteFromList(listHold?: Promise<void>) {
+  async function deleteFromList(listHold?: Promise<void>, result: DeployResult = deployResults.deleteOk) {
     let deleted = false;
     server.use(
       http.get('/api/prototypes', async () => {
@@ -682,7 +714,7 @@ describe('hláška o smazání jen jednou (review F04)', () => {
       ),
       http.delete('/api/prototypes/:id', () => {
         deleted = true;
-        return HttpResponse.json(deployResults.deleteOk);
+        return HttpResponse.json(result);
       }),
     );
     const view = renderApp('/');
@@ -739,6 +771,26 @@ describe('hláška o smazání jen jednou (review F04)', () => {
     expect(within(main()).queryByRole('row', { name: /^demo-klient/ })).not.toBeInTheDocument();
     expect(within(main()).getByRole('row', { name: /^demo-b/ })).toBeInTheDocument();
     listHold.resolve();
+  });
+
+  it('upozornění a neúspěšné kroky smazání ukáže u hlášky (SVC-08, QE N1)', async () => {
+    await deleteFromList(undefined, deployResults.deleteWithWarnings);
+
+    expect(within(main()).getByText('Záznam v historii se nepodařilo zapsat.')).toBeInTheDocument();
+    const failed = within(within(main()).getByRole('list', { name: 'Kroky s chybou' })).getAllByRole('listitem');
+    expect(failed).toHaveLength(2);
+    // Čísla kroků jako v logu výsledku, aby šlo poznat, kde smazání skončilo.
+    expect(failed[0]).toHaveTextContent(/^02\s*chyba\s*Zapsat změnu do historie nasazení\s*Databáze neodpověděla\.$/);
+    expect(failed[1]).toHaveTextContent(/^03\s*chyba\s*Odeslat notifikaci do Slacku\s*webhook vrátil HTTP 500$/);
+    expect(getComputedStyle(within(failed[0]).getByText('chyba')).color).toBe(ERROR);
+    expect(within(main()).queryByText('Smazat prototyp a uvolnit subdoménu')).not.toBeInTheDocument();
+  });
+
+  it('bez upozornění a chyb kroků ukáže jen hlášku o smazání', async () => {
+    await deleteFromList();
+
+    expect(within(main()).queryByRole('list', { name: 'Kroky s chybou' })).not.toBeInTheDocument();
+    expect(within(main()).queryByText('Záznam v historii se nepodařilo zapsat.')).not.toBeInTheDocument();
   });
 
   it('detail smazaného prototypu se nevezme z mezipaměti', async () => {

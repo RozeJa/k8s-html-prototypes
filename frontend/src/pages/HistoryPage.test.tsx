@@ -143,7 +143,7 @@ describe('AK-18 souhrn a filtr za listopad', () => {
     await findTable();
 
     const times = bodyRows().map((row) => cells(row)[0].textContent);
-    expect(times).toEqual(['30. 11. 2026 23:59', '12. 11. 2026 10:30', '3. 11. 2026 11:15', '1. 11. 2026 0:00']);
+    expect(times).toEqual(['30. 11. 2026 23:59', '12. 11. 2026 10:30', '3. 11. 2026 11:15', '1. 11. 2026 00:00']);
   });
 
   it('listopad a demo-klient ukáže 3 záznamy a souhrn 3 změny, 1 neúspěšná', async () => {

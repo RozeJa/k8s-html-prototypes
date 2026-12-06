@@ -2150,3 +2150,67 @@ ticket neurčují, jak data připravit.
 **Alternativy:** dev DB s filtrováním (seznam pro AK-20 by obsahoval cizí prototypy), posun
 systémového času kontejneru (image nemá faketime).
 **Stav:** čeká na potvrzení
+
+## 2026-12-06 Q01a Hlášky S1, e-mail bez odkazu, text do Slacku, návrat po přihlášení (BE)
+**Kdo:** be-dev
+**Rozhodnutí:**
+- **S1 podle porušení.** Pořád jedna chyba `S1`, `message` skládá věty podle toho, co je porušené:
+  znaky (text ze zadání, AK-03 a AK-29 ho dál dostanou beze změny), délka 1-63, pomlčka na kraji.
+  Víc porušení najednou dá víc vět v jedné hlášce, ať uživatel opraví vše najednou (FR-07).
+  Backend mezery neořezává, `" demo"` dál dostane S1 (ořez dělá FE). Test `prázdná subdoména dá S1`
+  v `deploy-new-prototype.int-spec.ts` čekal starý text, teď čeká hlášku o délce; T5 SVC-01 uvádí
+  hlášku jen jako příklad.
+- **E-mail o neúspěchu (SVC-07).** Zadání chce subdoménu, akci, verzi a popis chyby, odkaz ne.
+  Odkaz zůstává, jen když na subdoméně něco běží (stejné pravidlo jako `DeployResult.url`), jinak
+  místo něj věta „Prototyp nevznikl, na subdoméně nic neběží.“ `FailureEmail.url` je `string | null`.
+  Test AK-13 v `deploy-new-prototype.int-spec.ts` čekal odkaz na `demo-novy`, teď čeká opak.
+- **Slack (SVC-09).** Akce je nadpis (`*Nový prototyp*`), pod ním `Odkaz:` nebo `Subdoména:`,
+  verze, autor a popis; zdvojení „… prototypu“ zmizelo. Autor je `Jméno (login)`, jen login, když
+  se jméno nelíší: obchod pak záznam najde v historii, kde je login. Obsah podle tabulky SVC-09 se
+  nemění.
+- **`returnTo` po přihlášení (kontrakt v `docs/api.md`).** `GET /auth/login?returnTo=` ho uloží
+  do šifrované přihlašovací cookie k danému state, callback po přihlášení vrátí 302 na něj. Platí jen
+  cesta začínající jedním `/`, ne `//` ani `/\`, jen tisknutelné ASCII (bez tabulátoru a konce
+  řádku, které prohlížeč z adresy vypustí), nejvýš 512 znaků; jinak `/`. Mez drží přihlašovací
+  cookie se třemi čekajícími přihlášeními pod 4 kB. Brána SPA bez session posílá
+  `/auth/login?returnTo=<původní cesta a dotaz>`, u `/` dál holé `/auth/login`. `dev-login`
+  `returnTo` nemá, slouží testům.
+**Proč:** postřehy 1, 2, 3 a 5 z `docs/qe-report.md`; zadání texty, formát zprávy ani návrat po
+přihlášení neurčuje.
+**Alternativy:** S1 jako víc chyb (testy i FE počítají s jednou), e-mail vždy bez odkazu (u nové
+verze a návratu odkaz funguje), autor jen login (obchod zná spíš jména), `returnTo` v query
+callbacku nebo v `sessionStorage` FE (IdP by ho musel nést, FE by ho četl až po načtení).
+**Stav:** čeká na potvrzení
+
+## 2026-12-06 Q01a Upozornění po smazání, reset simulace, návrat po přihlášení, časy, nadpis výsledku (FE)
+**Kdo:** fe-dev
+**Rozhodnutí:**
+- **N1 (SVC-08) na seznamu.** Detail po úspěšném smazání předá seznamu v `DeletedState` i `warnings`
+  a celé `steps`. Pod hláškou „Prototyp X byl smazán.“ je každé upozornění jako žluté `Alert` (stejně
+  jako ve výsledku ostatních akcí) a pod nadpisem „Kroky s chybou“ jen kroky se stavem `CHYBA`, ve
+  stejném mono logu jako výsledek (`StepLog` s `failedOnly`, čísla podle pořadí v celém logu, aby
+  bylo vidět, kde smazání skončilo). Bez upozornění a chyb vypadá seznam jako dřív.
+- **Reset simulace (postřeh 4).** Volba se vrátí na „Žádná“, jakmile backend vrátí `DeployResult`
+  (akce proběhla, úspěšně nebo ne). Po 422, 409, 500 nebo výpadku spojení akce neproběhla
+  a volba zůstane pro opakování. V detailu resetuje volbu návratu každý výsledek (i smazání).
+- **`returnTo` (postřeh 5).** Při 401 jde FE na `/auth/login?returnTo=` +
+  `encodeURIComponent(pathname + search)`; na `/` bez query holé `/auth/login` (backend se na `/`
+  vrací sám). Odhlášení dál bez `returnTo`. Hash portál nepoužívá, neposílá se.
+- **Hodiny s nulou (postřeh 9).** `formatDateTime` s `hour: '2-digit'` dává `09:05`, `00:30`
+  (ověřeno v Chromiu a Firefoxu). Vzor `14:05` v `docs/design.md` platí beze změny. Upravené testy:
+  `format.test.ts` (dřív výslovně „hodinu nedoplňuje nulou“), `HistoryPage.test.tsx` (`00:00`),
+  `PrototypeDetailPage.test.tsx` (`08:45`).
+- **Nadpis výsledku (postřeh 10).** Overline podle akce: „Výsledek nasazení“ (nový prototyp, nová
+  verze), „Výsledek návratu na verzi“, „Výsledek smazání“. Během požadavku zůstává „Nasazení“
+  / „Probíhá nasazení“ a název oblasti „Průběh a výsledek nasazení“.
+- **Pole subdomény.** Při 422 s chybou S1, S2 nebo S3 je pole v chybovém stavu MUI (`error`, červený
+  okraj a popisek, `aria-invalid`) až do dalšího odeslání. Před odesláním se hodnota ořízne o mezery
+  na krajích a pole ukáže oříznutou hodnotu, tedy to, co skutečně odešlo.
+- Testy: helper `mockLocationAssign(path)` nastaví i `pathname` a `search`; test 401 nového
+  prototypu teď čeká `returnTo=%2Fprototypy%2Fnovy`. Fixture `deployResults.deleteWithWarnings`.
+**Proč:** nález N1 a postřehy 4, 5, 9, 10 z `docs/qe-report.md`; zadání podobu neurčuje.
+**Alternativy:** upozornění po smazání nechat na detailu s tlačítkem „Zpět na seznam“ (seznam by
+neukázal, že prototyp zmizel), neúspěšné kroky jako další žlutá hlášení (bez čísla kroku a detailu
+v mono), reset simulace po každém pokusu (po 422 by se musela volit znovu), `returnTo` vždy
+i pro `/`.
+**Stav:** čeká na potvrzení
