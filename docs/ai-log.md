@@ -399,3 +399,9 @@ co vrátil, co jsme ověřovali, opravovali nebo odmítli.
   odolnost), do runbooku D01; částečné zmírnění v B04a.
 - B03 až B06 vznikaly souběžně ve sdílených souborech. Commity rozděleny po řádcích (git
   update-index s mezilehlými verzemi souborů), aby každý commit nesl jen svůj ticket.
+
+## 2026-12-06 B04a doladění hotovo, commit
+
+- 530/530. Nová proměnná `SERVING_IDLE_TIMEOUT_MS` (limit nečinnosti, ne celkový čas: test s pomalým
+  čtenářem hlídá, že pozastavené stahování projde). Čtecí klient S3 bez opakování. Agent sám opravil
+  tvrzení v decisions-log, které review vyvrátilo. Mutační zkouška 7/7. Bez dalšího review.

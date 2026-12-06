@@ -85,11 +85,16 @@ interface HandlerOptions {
   httpAgent?: AgentOptions;
 }
 
-function createClient(config: AppConfig['s3'], handler: HandlerOptions): S3Client {
+function createClient(
+  config: AppConfig['s3'],
+  handler: HandlerOptions,
+  maxAttempts?: number,
+): S3Client {
   const { endpoint, region, accessKeyId, secretAccessKey, connectionTimeoutMs } = config;
   return new S3Client({
     endpoint,
     region,
+    maxAttempts,
     forcePathStyle: true,
     credentials: { accessKeyId, secretAccessKey },
     // The aws-chunked wrapper of a streamed body re-emits a body error with no listener attached,
@@ -104,8 +109,9 @@ export class StorageService implements OnModuleDestroy {
   /** Writes and deletes. Idle timeout, a long upload must not hit a total time limit. */
   private readonly s3: S3Client;
   /**
-   * Visitor reads, separate so that slow visitors holding sockets cannot block a deploy. Timeout
-   * until the response only: a paused download must not be cut off.
+   * Visitor reads, separate so that visitors holding sockets cannot block a deploy. Timeout until
+   * the response only, a paused download must not be cut off. No retry, a visitor would wait for
+   * every attempt.
    */
   private readonly reader: S3Client;
   private readonly bucket: string;
@@ -116,11 +122,15 @@ export class StorageService implements OnModuleDestroy {
   ) {
     const { requestTimeoutMs } = config.s3;
     this.s3 = createClient(config.s3, { socketTimeout: requestTimeoutMs });
-    this.reader = createClient(config.s3, {
-      requestTimeout: requestTimeoutMs,
-      throwOnRequestTimeout: true,
-      httpAgent: { maxSockets: READ_MAX_SOCKETS },
-    });
+    this.reader = createClient(
+      config.s3,
+      {
+        requestTimeout: requestTimeoutMs,
+        throwOnRequestTimeout: true,
+        httpAgent: { maxSockets: READ_MAX_SOCKETS },
+      },
+      1,
+    );
     this.bucket = config.s3.bucket;
   }
 

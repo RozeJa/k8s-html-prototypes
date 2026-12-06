@@ -1,8 +1,10 @@
 import type { Server } from 'node:http';
 import { connect, type Socket } from 'node:net';
+import { type AppConfig, loadConfig } from '../src/config/config';
+import { APP_CONFIG } from '../src/config/config.module';
 import { FaultService } from '../src/faults/fault.service';
-import { READ_MAX_SOCKETS, StorageService } from '../src/storage/storage.service';
-import { createTestApp, putObject, testPrisma, type TestApp } from './harness';
+import { READ_MAX_SOCKETS, StorageService, type StoredFile } from '../src/storage/storage.service';
+import { createTestApp, putObject, testEnv, testPrisma, type TestApp } from './harness';
 import { captureLogs } from './harness/logs';
 import {
   bytesOf,
@@ -54,6 +56,60 @@ function sendAndLeave(baseUrl: string, host: string, path: string, leave: Promis
     socket.on('error', () => undefined);
     socket.on('close', () => resolve());
   });
+}
+
+/** Opens a connection, sends a GET and never reads, as a stalled visitor; `destroy()` after use. */
+function sendAndStall(baseUrl: string, host: string, path: string): Socket {
+  const { hostname, port } = new URL(baseUrl);
+  const socket = connect(Number(port), hostname, () => {
+    socket.write(`GET ${path} HTTP/1.1\r\nHost: ${host}\r\n\r\n`);
+  });
+  socket.pause();
+  socket.on('error', () => undefined);
+  return socket;
+}
+
+/** Sends a GET, reads the first chunk of the answer and closes the connection. */
+function readFirstChunkAndLeave(baseUrl: string, host: string, path: string): Promise<void> {
+  const { hostname, port } = new URL(baseUrl);
+  return new Promise((resolve) => {
+    const socket = connect(Number(port), hostname, () => {
+      socket.write(`GET ${path} HTTP/1.1\r\nHost: ${host}\r\n\r\n`);
+    });
+    socket.once('data', () => socket.destroy());
+    socket.on('error', () => undefined);
+    socket.on('close', () => resolve());
+  });
+}
+
+/** Sends a GET and reads the body slowly, pausing `pauseMs` after every `step` bytes. */
+function readSlowly(baseUrl: string, host: string, path: string, step: number, pauseMs: number) {
+  const { hostname, port } = new URL(baseUrl);
+  return new Promise<number>((resolve, reject) => {
+    let received = 0;
+    let next = step;
+    const socket = connect(Number(port), hostname, () => {
+      socket.write(`GET ${path} HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);
+    });
+    socket.on('data', (chunk: Buffer) => {
+      received += chunk.length;
+      if (received < next) return;
+      next += step;
+      socket.pause();
+      setTimeout(() => socket.resume(), pauseMs);
+    });
+    socket.on('error', reject);
+    socket.on('close', () => resolve(received));
+  });
+}
+
+/** Resolves once `predicate` holds, fails after `ms`. */
+async function until(ms: number, predicate: () => boolean): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error(`podmínka nesplněna do ${ms} ms`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
 }
 
 describe('B04: obsluha prototypů (FR-09)', () => {
@@ -419,6 +475,98 @@ describe('B04: obsluha prototypů (FR-09)', () => {
       expect(res.status).toBe(200);
       expect(res.text).toBe(files['styles.css']);
       expect(logs.entries.filter((e) => e.level === 'error')).toEqual([]);
+    });
+  });
+
+  describe('review B04 kolo 2: návštěvník, který nečte, odejde uprostřed těla nebo posílá HEAD', () => {
+    // Far more than loopback socket buffers take in while the visitor does not read.
+    const big = Buffer.alloc(32 * 1024 ** 2, 7);
+    let config: AppConfig;
+    let idleTimeout: number;
+    let server: Server;
+    let storage: StorageService;
+    let reads: Promise<StoredFile | null>[];
+
+    beforeEach(async () => {
+      await putTyped(`${demo.id}/v1/velky.bin`, big);
+      config = t.app.get<AppConfig>(APP_CONFIG);
+      idleTimeout = config.servingIdleTimeoutMs;
+      server = t.app.getHttpServer();
+      storage = t.app.get(StorageService, { strict: false });
+      reads = [];
+      const read = storage.read.bind(storage);
+      jest.spyOn(storage, 'read').mockImplementation((...args) => {
+        const file = read(...args);
+        reads.push(file);
+        return file;
+      });
+    });
+
+    afterEach(() => {
+      config.servingIdleTimeoutMs = idleTimeout;
+      jest.restoreAllMocks();
+    });
+
+    /** The S3 body of the `i`-th read. */
+    const bodyOf = async (i: number) => (await reads[i])!.body;
+
+    it('SERVING_IDLE_TIMEOUT_MS: výchozí 60 s, hodnota z prostředí', () => {
+      expect(loadConfig(testEnv).servingIdleTimeoutMs).toBe(60000);
+      expect(loadConfig({ ...testEnv, SERVING_IDLE_TIMEOUT_MS: '1500' }).servingIdleTimeoutMs).toBe(
+        1500,
+      );
+      expect(() => loadConfig({ ...testEnv, SERVING_IDLE_TIMEOUT_MS: 'chvíli' })).toThrow(
+        /SERVING_IDLE_TIMEOUT_MS/,
+      );
+    });
+
+    it('návštěvník, který nečte: po SERVING_IDLE_TIMEOUT_MS nečinnosti se spojení zavře a čtení z S3 uvolní', async () => {
+      config.servingIdleTimeoutMs = 300;
+      const accepted = new Promise<Socket>((resolve) => server.once('connection', resolve));
+      const visitor = sendAndStall(t.url, host, '/velky.bin');
+
+      try {
+        const socket = await accepted;
+        await within(5000, new Promise((resolve) => socket.once('close', resolve)));
+        await until(2000, () => reads.length === 1);
+        const body = await bodyOf(0);
+        await until(2000, () => body.destroyed);
+      } finally {
+        visitor.destroy();
+      }
+    });
+
+    it('pomalé čtení s pauzami kratšími než SERVING_IDLE_TIMEOUT_MS dostane celé tělo', async () => {
+      config.servingIdleTimeoutMs = 300;
+      const started = Date.now();
+
+      const received = await within(
+        20000,
+        readSlowly(t.url, host, '/velky.bin', 4 * 1024 ** 2, 150),
+      );
+
+      expect(received).toBeGreaterThan(big.length);
+      expect(Date.now() - started).toBeGreaterThan(2 * config.servingIdleTimeoutMs);
+    });
+
+    it('návštěvník odejde uprostřed těla: čtení z S3 se zavře', async () => {
+      await within(5000, readFirstChunkAndLeave(t.url, host, '/velky.bin'));
+
+      const body = await bodyOf(0);
+      await until(2000, () => body.destroyed);
+    });
+
+    it('HEAD neobsadí čtecí fond: po READ_MAX_SOCKETS + 20 HEAD na velký soubor GET vrátí 200', async () => {
+      jest.restoreAllMocks();
+
+      for (let i = 0; i < READ_MAX_SOCKETS + 20; i++) {
+        const res = await within(5000, get('/velky.bin', host, 'HEAD'));
+        expect(res.status).toBe(200);
+      }
+
+      const res = await within(5000, get('/styles.css'));
+      expect(res.status).toBe(200);
+      expect(res.text).toBe(files['styles.css']);
     });
   });
 

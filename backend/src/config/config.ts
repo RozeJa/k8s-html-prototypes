@@ -18,6 +18,8 @@ export interface AppConfig {
     /** How long S3 may stay silent before a request fails, so a dead S3 cannot hang a deploy. */
     requestTimeoutMs: number;
   };
+  /** Inactivity after which a prototype response is cut off, a stalled visitor holds an S3 read. */
+  servingIdleTimeoutMs: number;
   oidc: { issuer: string; clientId: string; clientSecret: string };
   sessionSecret: string;
   /** `host: null` = e-mails are only logged. */
@@ -100,6 +102,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       connectionTimeoutMs: int('S3_CONNECTION_TIMEOUT_MS', 5000),
       requestTimeoutMs: int('S3_REQUEST_TIMEOUT_MS', 30000),
     },
+    servingIdleTimeoutMs: int('SERVING_IDLE_TIMEOUT_MS', 60000),
     oidc: {
       issuer: required('OIDC_ISSUER'),
       clientId: required('OIDC_CLIENT_ID'),

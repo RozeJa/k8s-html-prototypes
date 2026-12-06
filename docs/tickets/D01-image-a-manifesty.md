@@ -45,3 +45,4 @@ přes veřejnou adresu, takže při více replikách by NEDOSTUPNOST trefila jin
 - Runbook: doporučit limit souběžných spojení na IP na Gateway nebo v NPM (review B04: 200 pomalých
   čtení vyřadí obsluhu prototypů i nasazení, z aplikace se to plně opravit nedá).
 - Runbook: ověřit `db_engine` Garage na homelabu (LMDB omezuje klíč na 511 B, viz B07).
+- ConfigMap: `SERVING_IDLE_TIMEOUT_MS` (B04a) a ostatní nové proměnné z `.env.example`.

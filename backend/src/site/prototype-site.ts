@@ -1,6 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { pipeline } from 'node:stream';
+import type { AppConfig } from '../config/config';
+import { APP_CONFIG } from '../config/config.module';
 import { FaultService } from '../faults/fault.service';
 import { PrismaClient } from '../generated/prisma/client';
 import { isSafePath, StorageService, type StoredFile } from '../storage/storage.service';
@@ -21,6 +23,7 @@ function filePath(requestPath: string): string | null {
 @Injectable()
 export class PrototypeSite {
   constructor(
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly prisma: PrismaClient,
     private readonly storage: StorageService,
     private readonly faults: FaultService,
@@ -60,6 +63,8 @@ export class PrototypeSite {
         res.end();
         return;
       }
+      // A visitor who stops reading would hold the response and its S3 read forever.
+      res.setTimeout(this.config.servingIdleTimeoutMs, () => res.destroy());
       // pipeline destroys both streams when either fails. The status is sent, a failure can only
       // cut the response short, and a visitor leaving early is routine, so nothing is reported.
       pipeline(file.body, res, () => undefined);

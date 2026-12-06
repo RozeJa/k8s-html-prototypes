@@ -74,6 +74,21 @@ describe('B04: úložiště, které neodpovídá nebo hlásí chybu', () => {
     });
   });
 
+  it('čtení se neopakuje: návštěvník čeká na S3, které neodpovídá, jen jeden S3_REQUEST_TIMEOUT_MS', async () => {
+    let requests = 0;
+    stub = await startS3Stub(() => requests++);
+    storage = storageWith({ endpoint: stub.endpoint, requestTimeoutMs: 300 });
+    const started = Date.now();
+
+    await within(
+      5000,
+      rejection(storage.read({ prototypeId: id, versionNumber: 1 }, 'index.html')),
+    );
+
+    expect(Date.now() - started).toBeLessThan(2 * 300);
+    expect(requests).toBe(1);
+  });
+
   it('DeleteObjects vrátí 200 s Errors: StorageDeleteError s klíčem a kódem', async () => {
     const key = `${id}/v1/index.html`;
     stub = await startS3Stub((_req, res) => {

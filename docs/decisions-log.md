@@ -1448,3 +1448,39 @@ fond pro zápis); `requestTimeout` i pro zápis (useknul by velké soubory); vla
 fokus na nadpis stránky (čtečka by hlášku o smazání nepřečetla); obrys fokusu vždy (`:focus`),
 po kliknutí myší by rámoval hlášku bez důvodu.
 **Stav:** čeká na potvrzení
+
+## 2026-12-06 B04a Doladění obsluhy a čtení z S3 po review B04 kolo 2
+**Kdo:** be-dev (doladění B04a), body 1 až 4 určil hlavní agent podle review kolo 2
+**Rozhodnutí:**
+1. **Oprava záznamu „B04 Oprava po review kolo 1“, bod 2:** tvrzení, že oddělený čtecí klient
+   chrání nasazení a smazání před pomalými návštěvníky, platí jen pro fond soketů v aplikaci.
+   Review kolo 2 změřilo, že asi 170 spojení, která nečtou, zahltí samotnou Garage, a pak neprojde
+   ani zápis. Riziko je přijaté (školní prototyp, jedna replika), plná ochrana je limit spojení
+   a rychlosti na Gateway, patří do runbooku D01. Oddělený fond zůstává: brání aspoň tomu, aby
+   čtení obsadila sokety zápisu v aplikaci.
+2. Obsluha omezuje nečinnost odpovědi: `res.setTimeout(SERVING_IDLE_TIMEOUT_MS)` a po vypršení
+   `res.destroy()`, `pipeline` pak zavře i tělo z S3. Nová proměnná `SERVING_IDLE_TIMEOUT_MS`
+   (`AppConfig.servingIdleTimeoutMs`), výchozí 60000, 0 = bez limitu (chování Node, stejně jako
+   timeouty S3). Limit je na nečinnost socketu, ne na celou dobu: pomalé stahování s pauzami
+   kratšími než limit doběhne. Nastavuje se jen pro `GET` těsně před `pipeline`, čekání na databázi
+   a S3 hlídá `S3_REQUEST_TIMEOUT_MS`. Node po dokončení odpovědi nastaví na keep-alive socketu
+   vlastní `keepAliveTimeout`, limit se na další požadavek nepřenese. Testy (`serving.int-spec.ts`,
+   „review B04 kolo 2“): klient, který nečte (32 MB soubor, víc než pojmou buffery loopbacku),
+   má spojení zavřené do 5 s při limitu 300 ms a tělo z S3 zničené; pomalé čtení s pauzami
+   150 ms při limitu 300 ms dostane celé tělo; výchozí a nastavená hodnota.
+3. Čtecí klient S3 má `maxAttempts: 1`: SDK jinak opakuje i `TimeoutError` a návštěvník při
+   výpadku S3 čekal třikrát `S3_REQUEST_TIMEOUT_MS` (naměřeno 978 ms při limitu 300 ms). Zápis
+   a mazání dál opakují podle SDK (do 3 pokusů, proudový zápis ne). Komentář v `.env.example`
+   upraven. Test (`storage-unreliable-s3.int-spec.ts`): S3, které neodpovídá, dostane jediný
+   požadavek a `read` selže do 600 ms při limitu 300 ms.
+4. Nové testy proti přeživším mutacím review: `HEAD` neobsadí čtecí fond (`READ_MAX_SOCKETS + 20`
+   požadavků `HEAD` na 32 MB soubor za sebou, pak `GET` do 5 s `200`), odchod návštěvníka po
+   prvním bloku těla zavře tělo z S3 (test čte skutečné `storage.read` přes `spyOn`, nic
+   nemockuje). Ověřeno mutacemi v kopii repa, všechny padly: `piped = true` ve větvi `HEAD`,
+   `pipeline` -> `.pipe`, bez `res.setTimeout`, celkový `setTimeout` místo nečinnosti, timeout
+   bez `destroy`, čtecí klient bez `maxAttempts: 1`, výchozí `SERVING_IDLE_TIMEOUT_MS` 0.
+**Proč:** doporučení review B04 kolo 2.
+**Alternativy:** `server.timeout` pro celý server (platil by i pro portál a dlouhé nahrávání
+archivu); celkový limit doby odpovědi (useknul by velké soubory na pomalé lince); u obsluhy
+opakovat jen chyby spojení (návštěvník by při výpadku S3 stejně čekal víc limitů).
+**Stav:** čeká na potvrzení
