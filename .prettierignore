@@ -4,3 +4,4 @@ coverage
 package-lock.json
 backend/src/generated
 docs/zadani
+frontend/public/mockServiceWorker.js
