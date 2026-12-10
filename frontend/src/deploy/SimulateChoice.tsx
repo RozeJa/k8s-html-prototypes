@@ -56,7 +56,7 @@ export function SimulateChoice({
             disabled={disabled}
             control={<Radio />}
             label={option ? simulateLabels[option] : 'Žádná'}
-            slotProps={{ typography: { sx: { fontSize: 13 } } }}
+            slotProps={{ typography: { sx: { fontSize: '0.8125rem' } } }}
             sx={{ ml: '-4px', mr: 2.5 }}
           />
         ))}

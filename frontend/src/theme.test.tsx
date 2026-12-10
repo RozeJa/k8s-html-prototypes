@@ -6,13 +6,13 @@ import type { ReactNode } from 'react';
 import { AppProviders } from './AppProviders';
 
 // Hodnoty z docs/design.md. Hlídají, že z tématu nezůstal výchozí vzhled MUI (seznam Zakázáno).
-const paper = 'rgb(243, 240, 232)';
-const ink = 'rgb(22, 21, 15)';
-const error = 'rgb(180, 35, 24)';
-const ok = 'rgb(47, 107, 58)';
-const signal = 'rgb(226, 83, 27)';
-const rule = 'rgb(216, 211, 196)';
-const surface = 'rgb(251, 250, 246)';
+const paper = 'rgb(236, 239, 241)';
+const ink = 'rgb(16, 20, 24)';
+const error = 'rgb(194, 38, 27)';
+const ok = 'rgb(23, 112, 63)';
+const signal = 'rgb(255, 210, 31)';
+const rule = 'rgb(210, 216, 222)';
+const surface = 'rgb(255, 255, 255)';
 const transparent = 'rgba(0, 0, 0, 0)';
 
 /** Kontrastní poměr podle WCAG 2 pro barvy `rgb(r, g, b)`. */
@@ -35,23 +35,23 @@ function renderThemed(ui: ReactNode) {
 const style = (element: Element) => getComputedStyle(element);
 
 describe('téma podle docs/design.md', () => {
-  it('stránka je papír a inkoust v IBM Plex Sans', () => {
+  it('stránka je papír a inkoust v Archivo', () => {
     renderThemed(null);
     const body = style(document.body);
 
     expect(body.backgroundColor).toBe(paper);
     expect(body.color).toBe(ink);
-    expect(body.fontFamily).toMatch(/^"?IBM Plex Sans"?/);
+    expect(body.fontFamily).toMatch(/^"?Archivo"?/);
     expect(body.fontFamily).not.toMatch(/Inter|Roboto/);
   });
 
-  it('primární tlačítko je plné ink s textem paper, zaoblení 2px, bez stínu', () => {
+  it('primární tlačítko je plné ink s textem paper, ostré rohy, bez stínu', () => {
     renderThemed(<Button variant="contained">Nahrát</Button>);
     const button = style(screen.getByRole('button', { name: 'Nahrát' }));
 
     expect(button.backgroundColor).toBe(ink);
     expect(button.color).toBe(paper);
-    expect(button.borderRadius).toBe('2px');
+    expect(button.borderRadius).toBe('0px');
     expect(button.boxShadow).toBe('none');
   });
 
@@ -71,7 +71,7 @@ describe('téma podle docs/design.md', () => {
     expect(style(screen.getByText('Obsah')).boxShadow).toBe('none');
   });
 
-  it('dialog nemá stín a má zaoblení 2px', () => {
+  it('dialog nemá stín a má ostré rohy', () => {
     renderThemed(
       <Dialog open>
         <DialogContent>Smazat?</DialogContent>
@@ -80,13 +80,13 @@ describe('téma podle docs/design.md', () => {
     const dialog = style(screen.getByRole('dialog'));
 
     expect(dialog.boxShadow).toBe('none');
-    expect(dialog.borderRadius).toBe('2px');
+    expect(dialog.borderRadius).toBe('0px');
   });
 
-  it('textové pole má zaoblení 2px', () => {
+  it('textové pole má ostré rohy', () => {
     renderThemed(<TextField label="Popis změny" />);
 
-    expect(style(screen.getByRole('textbox', { name: 'Popis změny' }).parentElement!).borderRadius).toBe('2px');
+    expect(style(screen.getByRole('textbox', { name: 'Popis změny' }).parentElement!).borderRadius).toBe('0px');
   });
 
   it('neaktivní plné tlačítko má text s kontrastem aspoň 4,5:1', () => {
@@ -102,16 +102,16 @@ describe('téma podle docs/design.md', () => {
     expect(contrast(button.color, background)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('štítek je 11px velkými písmeny, bez výplně a bez zaoblení 16px', () => {
+  it('štítek AKTUÁLNÍ je malý velkými písmeny, výplň signal s textem ink, ostré rohy', () => {
     renderThemed(<Chip label="Aktuální" color="warning" />);
     const chip = style(screen.getByText('Aktuální').parentElement!);
 
-    expect(chip.fontSize).toBe('11px');
+    // 0.6875rem při kořenu 17px (106,25 %).
+    expect(chip.fontSize).toBe('11.6875px');
     expect(chip.textTransform).toBe('uppercase');
-    expect(chip.backgroundColor).toBe(transparent);
-    expect(chip.borderRadius).toBe('2px');
-    expect(chip.borderTopColor).toBe(signal);
-    expect(contrast(chip.color, paper)).toBeGreaterThanOrEqual(4.5);
+    expect(chip.backgroundColor).toBe(signal);
+    expect(chip.borderRadius).toBe('0px');
+    expect(contrast(chip.color, signal)).toBeGreaterThanOrEqual(4.5);
   });
 
   it.each([
@@ -124,20 +124,20 @@ describe('téma podle docs/design.md', () => {
 
     expect([surface, transparent]).toContain(css.backgroundColor);
     expect(css.borderLeftColor).toBe(color);
-    expect(css.borderLeftWidth).toBe('3px');
-    expect(css.borderRadius).toBe('2px');
+    expect(css.borderLeftWidth).toBe('4px');
+    expect(css.borderRadius).toBe('0px');
     expect(css.color).toBe(ink);
     expect(alert.querySelector('svg')).toBeNull();
   });
 
-  it('průběh je linka 2px signal na světlé stopě rule', () => {
+  it('průběh je linka 4px ink na světlé stopě rule', () => {
     renderThemed(<LinearProgress variant="determinate" value={40} aria-label="Nahrávání" />);
     const track = screen.getByRole('progressbar', { name: 'Nahrávání' });
     const bar = track.querySelector('.MuiLinearProgress-bar')!;
 
-    expect(style(track).height).toBe('2px');
+    expect(style(track).height).toBe('4px');
     expect(style(track).backgroundColor).toBe(rule);
     expect(style(track).borderRadius).toBe('0px');
-    expect(style(bar).backgroundColor).toBe(signal);
+    expect(style(bar).backgroundColor).toBe(ink);
   });
 });

@@ -13,9 +13,9 @@ import { MONO } from '../test/uploadForm';
 // Testy běží v Europe/Prague (vite.config.ts). Hranice období jsou půlnoci místního času.
 const PATH = '/historie';
 const NOVEMBER = new Date('2026-11-15T10:00:00Z');
-const OK = 'rgb(47, 107, 58)';
-const ERROR = 'rgb(180, 35, 24)';
-const MUTED = 'rgb(107, 103, 92)';
+const OK = 'rgb(23, 112, 63)';
+const ERROR = 'rgb(194, 38, 27)';
+const MUTED = 'rgb(86, 96, 106)';
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 type User = ReturnType<typeof renderApp>['user'];
@@ -391,7 +391,7 @@ describe('tabulka záznamů', () => {
     expect(cells(bodyRows()[0])[4]).toHaveTextContent(/^$/);
   });
 
-  it('čas, uživatel, subdoména a verze jsou v IBM Plex Mono', async () => {
+  it('čas, uživatel, subdoména a verze jsou v JetBrains Mono', async () => {
     historyBackend();
     renderApp(PATH);
     await findTable();

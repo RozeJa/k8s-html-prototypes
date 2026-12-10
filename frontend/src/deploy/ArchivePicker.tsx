@@ -1,7 +1,7 @@
 import { useId, useState, type DragEvent, type RefObject } from 'react';
 import { Box, Typography } from '@mui/material';
 import { formatSize } from '../format';
-import { colors, fonts } from '../theme';
+import { colors, focusRing, fonts } from '../theme';
 
 const visuallyHidden = {
   position: 'absolute',
@@ -52,7 +52,7 @@ export function ArchivePicker({
       <Box
         component="label"
         htmlFor={id}
-        sx={{ display: 'block', mb: 0.5, fontSize: 13, fontWeight: 500 }}
+        sx={{ display: 'block', mb: 0.5, fontSize: '0.8125rem', fontWeight: 500 }}
       >
         Archiv
       </Box>
@@ -73,13 +73,12 @@ export function ArchivePicker({
           px: 2,
           py: 2.5,
           boxSizing: 'border-box',
-          border: `1px dashed ${dragging ? colors.signal : colors.inkMuted}`,
-          borderRadius: '2px',
-          bgcolor: dragging ? colors.paper : colors.surface,
+          border: `1px dashed ${dragging ? colors.ink : colors.inkMuted}`,
+          bgcolor: dragging ? colors.signal : colors.surface,
           cursor: disabled ? 'default' : 'pointer',
           color: disabled ? colors.inkMuted : colors.ink,
           '&:hover': disabled ? undefined : { borderColor: colors.ink },
-          '&:has(input:focus-visible)': { outline: `2px solid ${colors.signal}`, outlineOffset: 2 },
+          '&:has(input:focus-visible)': focusRing,
         }}
       >
         <Box
@@ -102,7 +101,7 @@ export function ArchivePicker({
             </Box>
             <Box
               component="span"
-              sx={{ fontFamily: fonts.mono, fontSize: 13, color: colors.inkMuted }}
+              sx={{ fontFamily: fonts.mono, fontSize: '0.8125rem', color: colors.inkMuted }}
             >
               {formatSize(file.size)}
             </Box>

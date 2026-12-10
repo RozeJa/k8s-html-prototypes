@@ -316,7 +316,7 @@ function VersionTable({
                     size="small"
                     disabled={disabled}
                     onClick={() => onSetCurrent(version.number)}
-                    sx={{ py: '1px', px: 1, fontSize: 13 }}
+                    sx={{ py: '1px', px: 1, fontSize: '0.8125rem' }}
                   >
                     Nastavit jako aktuální
                   </Button>
@@ -358,7 +358,7 @@ function DeleteDialog({
       slotProps={{ transition: { onExited: () => setSimulate('') } }}
     >
       <DialogContent sx={{ pt: 2.5 }}>
-        <Typography id={textId} sx={{ fontSize: 15, fontWeight: 500, overflowWrap: 'anywhere' }}>
+        <Typography id={textId} sx={{ fontSize: '0.9375rem', fontWeight: 500, overflowWrap: 'anywhere' }}>
           Smazat prototyp{' '}
           <Box component="span" sx={mono}>
             {subdomain}

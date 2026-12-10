@@ -107,7 +107,7 @@ export function HistoryPage() {
         </TextField>
       </Box>
       {inverted && (
-        <Typography id={invertedId} sx={{ mb: 3, fontSize: 12, color: colors.error }}>
+        <Typography id={invertedId} sx={{ mb: 3, fontSize: '0.75rem', color: colors.error }}>
           Začátek období je po jeho konci.
         </Typography>
       )}

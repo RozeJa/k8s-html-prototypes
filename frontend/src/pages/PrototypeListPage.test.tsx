@@ -95,12 +95,12 @@ describe('seznam prototypů (AK-20)', () => {
     expect(link.getAttribute('rel')).toMatch(/\bnoopener\b/);
   });
 
-  it('subdoména, verze, login a čas jsou v IBM Plex Mono', async () => {
+  it('subdoména, verze, login a čas jsou v JetBrains Mono', async () => {
     renderApp('/');
     const row = await findRow('demo-klient');
 
     for (const text of ['demo-klient', 'v2', 'jnovak', '1. 11. 2026 14:05']) {
-      expect(getComputedStyle(within(row).getByText(text)).fontFamily).toMatch(/^"?IBM Plex Mono"?/);
+      expect(getComputedStyle(within(row).getByText(text)).fontFamily).toMatch(/^"?JetBrains Mono"?/);
     }
   });
 });

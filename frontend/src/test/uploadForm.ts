@@ -7,7 +7,7 @@ import { config } from './fixtures';
 import { server } from './server';
 
 export const DROP_TEXT = 'Přetáhněte .zip nebo vyberte soubor';
-export const MONO = /^"?IBM Plex Mono"?/;
+export const MONO = /^"?JetBrains Mono"?/;
 
 export const main = () => screen.getByRole('main');
 export const descriptionField = () => within(main()).getByRole('textbox', { name: 'Popis změny' });

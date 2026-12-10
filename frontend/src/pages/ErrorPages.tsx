@@ -4,7 +4,7 @@ import { Link as RouterLink, useLocation, useRouteError } from 'react-router';
 import { PageTitle } from '../layout/PageTitle';
 import { colors, fonts } from '../theme';
 
-const mono = { fontFamily: fonts.mono, fontSize: 13 } as const;
+const mono = { fontFamily: fonts.mono, fontSize: '0.8125rem' } as const;
 
 function ErrorContent({ title, children }: { title: string; children: ReactNode }) {
   return (

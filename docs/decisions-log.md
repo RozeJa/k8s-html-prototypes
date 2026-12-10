@@ -2214,3 +2214,21 @@ neukázal, že prototyp zmizel), neúspěšné kroky jako další žlutá hláš
 v mono), reset simulace po každém pokusu (po 422 by se musela volit znovu), `returnTo` vždy
 i pro `/`.
 **Stav:** čeká na potvrzení
+
+## 2026-12-10 R01 Přestylování FE: postranní lišta, chladná paleta, plynulá šířka (FE)
+
+- Paleta papír `#F3F0E8` + oranžová `#E2531B` působila jako Claude. Nová: chladná šedá `#ECEFF1`,
+  bílé plochy, inkoust `#101418`, signální žlutá `#FFD21F` jen jako výplň a pruh. Fokus je obrys
+  `ink` (žlutá na bílé by nebyla vidět), průběh linka 4px `ink`.
+- Horní lišta nahrazena tmavou postranní lištou (od 900px), pod 900px je táž lišta nahoře. Zůstává
+  element `<header>`, aby měla roli `banner`.
+- Obsah má plynulou šířku do 110rem místo pevných 1120px. Velikosti písma v rem a kořenová velikost
+  roste od 1920px a 2400px šířky, takže na 2K monitoru UI nezůstane malé v úzkém sloupci.
+- Ostré rohy, hlavička tabulky na `paper` s linkou `ink`, popisky v Plex Mono, nadpis stránky 30px
+  s linkou 2px. `docs/design.md` upravený podle toho, testy vzhledu přepsané na nové hodnoty.
+**Proč:** zpětná vazba Jana, vzhled jako generická Claude aplikace a nevyužitá šířka na 2K monitoru.
+**Alternativy:** jen nová paleta se stávajícím layoutem (šířku by neřešila), `zoom` na velkých
+monitorech (rozbíjí pozicování nabídek MUI).
+**Stav:** čeká na potvrzení
+- Doplněno: akce v hlavičce stránky („Nový prototyp“, na detailu „Nahrát novou verzi“ a „Smazat prototyp“) stojí vpravo na řádku nadpisu, ne hned za ním (Jan).
+- Doplněno: písmo Archivo (UI) a JetBrains Mono (data) místo IBM Plex, celé UI o krok větší: kořen 106,25 %, od 1920px 112,5 %, od 2400px 118,75 % (Jan). Balíčky IBM Plex odebrané.

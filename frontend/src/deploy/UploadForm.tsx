@@ -111,7 +111,7 @@ function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { c
         <Stack component="form" spacing={2.5} noValidate onSubmit={submit}>
           {fixedHost ? (
             <div>
-              <Typography sx={{ mb: 0.5, fontSize: 13, fontWeight: 500 }}>Subdoména</Typography>
+              <Typography sx={{ mb: 0.5, fontSize: '0.8125rem', fontWeight: 500 }}>Subdoména</Typography>
               <Typography sx={{ fontFamily: fonts.mono, fontWeight: 500 }}>{fixedHost}</Typography>
             </div>
           ) : (

@@ -6,8 +6,8 @@ import { errorText, logout } from '../api/client';
 import { useConfig, useMe } from '../api/queries';
 import { colors, fonts } from '../theme';
 
-/** Obsah i lišta zarovnané vlevo, šířka obsahu nejvýš 1120px. */
-const container = { maxWidth: 1120 + 2 * 32, px: 4 } as const;
+/** Na úzkém okně lišta nahoře, od `md` vlevo po celé výšce. */
+const RAIL_WIDTH = '15rem';
 
 const tabs = [
   {
@@ -22,7 +22,7 @@ const tabs = [
   },
 ];
 
-const errorStyle = { fontSize: 13, color: colors.error } as const;
+const errorStyle = { fontSize: '0.8125rem', color: '#FF8A80' } as const;
 
 /** Nenápadný stav na místě údaje, který se nepodařilo načíst; detail v `title`. */
 function LoadFailed({ label, error }: { label: string; error: unknown }) {
@@ -42,48 +42,60 @@ export function AppLayout({ children }: { children?: ReactNode }) {
   const logoutMutation = useMutation({ mutationFn: logout });
 
   return (
-    <>
-      <Box component="header" sx={{ borderBottom: `1px solid ${colors.rule}` }}>
-        <Box sx={{ ...container, display: 'flex', alignItems: 'center', gap: 1.5, height: 44 }}>
-          <Box component="span" sx={{ fontFamily: fonts.mono, fontWeight: 500 }}>
-            portál prototypů
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: '1fr', md: `${RAIL_WIDTH} minmax(0, 1fr)` },
+        gridTemplateRows: { xs: 'auto 1fr', md: '1fr' },
+        minHeight: '100vh',
+      }}
+    >
+      <Box
+        component="header"
+        sx={{
+          bgcolor: colors.rail,
+          color: colors.railText,
+          display: 'flex',
+          flexDirection: { xs: 'row', md: 'column' },
+          alignItems: { xs: 'center', md: 'stretch' },
+          flexWrap: 'wrap',
+          gap: { xs: 2, md: 0 },
+          px: { xs: 2, md: 0 },
+          py: { xs: 1, md: 0 },
+          position: { md: 'sticky' },
+          top: 0,
+          height: { md: '100vh' },
+        }}
+      >
+        <Box sx={{ px: { md: 2.5 }, pt: { md: 2.5 }, pb: { md: 3 } }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box aria-hidden sx={{ width: 12, height: 12, bgcolor: colors.signal, flexShrink: 0 }} />
+            <Box component="span" sx={{ fontFamily: fonts.mono, fontWeight: 600, letterSpacing: '0.02em' }}>
+              portál prototypů
+            </Box>
           </Box>
           {config.isError && <LoadFailed label="Doména nenačtena" error={config.error} />}
           {domain && (
             <Box
               component="span"
-              sx={{ fontFamily: fonts.mono, fontSize: 13, color: colors.inkMuted }}
+              sx={{
+                display: 'block',
+                mt: 0.5,
+                pl: { md: 2.5 },
+                fontFamily: fonts.mono,
+                fontSize: '0.75rem',
+                color: colors.railMuted,
+              }}
             >
               *.{domain}
             </Box>
           )}
-          <Box sx={{ flexGrow: 1 }} />
-          {logoutMutation.isError && (
-            <Box role="alert" sx={errorStyle}>
-              Odhlášení se nezdařilo. {errorText(logoutMutation.error)}
-            </Box>
-          )}
-          {me.isError && <LoadFailed label="Uživatel nenačten" error={me.error} />}
-          {me.data && (
-            <Box
-              component="span"
-              title={me.data.name}
-              sx={{ fontFamily: fonts.mono, fontSize: 13 }}
-            >
-              {me.data.login}
-            </Box>
-          )}
-          <Button
-            variant="text"
-            color="secondary"
-            onClick={() => logoutMutation.mutate()}
-            disabled={logoutMutation.isPending}
-            sx={{ fontSize: 13, '&:hover': { color: colors.ink, backgroundColor: 'transparent' } }}
-          >
-            Odhlásit
-          </Button>
         </Box>
-        <Box component="nav" aria-label="Sekce" sx={{ ...container, display: 'flex', gap: 3 }}>
+        <Box
+          component="nav"
+          aria-label="Sekce"
+          sx={{ display: 'flex', flexDirection: { xs: 'row', md: 'column' }, gap: { xs: 2, md: 0 } }}
+        >
           {tabs.map((tab) => {
             const active = tab.matches(pathname);
             return (
@@ -93,13 +105,16 @@ export function AppLayout({ children }: { children?: ReactNode }) {
                 to={tab.to}
                 aria-current={active ? 'page' : undefined}
                 sx={{
-                  py: 1,
-                  mb: '-1px',
+                  py: { xs: 0.5, md: 1.25 },
+                  px: { md: 2.5 },
                   fontWeight: 500,
                   textDecoration: 'none',
-                  color: active ? colors.ink : colors.inkMuted,
-                  borderBottom: `2px solid ${active ? colors.ink : 'transparent'}`,
-                  '&:hover': { color: colors.ink },
+                  color: active ? '#FFFFFF' : colors.railMuted,
+                  bgcolor: { md: active ? 'rgba(255, 255, 255, 0.07)' : 'transparent' },
+                  borderLeft: { md: `3px solid ${active ? colors.signal : 'transparent'}` },
+                  borderBottom: { xs: `2px solid ${active ? colors.signal : 'transparent'}`, md: 0 },
+                  '&:hover': { color: '#FFFFFF' },
+                  '&:focus-visible': { outline: `2px solid ${colors.signal}`, outlineOffset: -2 },
                 }}
               >
                 {tab.label}
@@ -107,10 +122,58 @@ export function AppLayout({ children }: { children?: ReactNode }) {
             );
           })}
         </Box>
+        <Box sx={{ flexGrow: 1 }} />
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 1,
+            px: { md: 2.5 },
+            py: { md: 2 },
+            borderTop: { md: '1px solid rgba(255, 255, 255, 0.1)' },
+          }}
+        >
+          {logoutMutation.isError && (
+            <Box role="alert" sx={{ ...errorStyle, flexBasis: '100%' }}>
+              Odhlášení se nezdařilo. {errorText(logoutMutation.error)}
+            </Box>
+          )}
+          {me.isError && <LoadFailed label="Uživatel nenačten" error={me.error} />}
+          {me.data && (
+            <Box
+              component="span"
+              title={me.data.name}
+              sx={{ fontFamily: fonts.mono, fontSize: '0.8125rem', flexGrow: 1 }}
+            >
+              {me.data.login}
+            </Box>
+          )}
+          <Button
+            variant="text"
+            onClick={() => logoutMutation.mutate()}
+            disabled={logoutMutation.isPending}
+            sx={{
+              fontSize: '0.8125rem',
+              color: colors.railMuted,
+              '&:hover': { color: '#FFFFFF', backgroundColor: 'transparent' },
+              '&.Mui-focusVisible': { outline: `2px solid ${colors.signal}`, outlineOffset: 2 },
+            }}
+          >
+            Odhlásit
+          </Button>
+        </Box>
       </Box>
-      <Box component="main" sx={{ ...container, py: 3.5 }}>
-        {children ?? <Outlet />}
+      <Box
+        component="main"
+        sx={{
+          minWidth: 0,
+          px: 'clamp(1.25rem, 3.5vw, 4.5rem)',
+          py: 'clamp(1.5rem, 3vw, 3.5rem)',
+        }}
+      >
+        <Box sx={{ maxWidth: '110rem' }}>{children ?? <Outlet />}</Box>
       </Box>
-    </>
+    </Box>
   );
 }

@@ -56,7 +56,7 @@ export function CheckErrorList({
                 justifySelf: 'start',
                 px: 0.5,
                 fontFamily: fonts.mono,
-                fontSize: 12,
+                fontSize: '0.75rem',
                 fontWeight: 500,
                 lineHeight: 1.5,
                 color: colors.error,
@@ -68,7 +68,7 @@ export function CheckErrorList({
             </Box>
             <Box
               component="span"
-              sx={{ fontFamily: fonts.mono, fontSize: 13, overflowWrap: 'anywhere' }}
+              sx={{ fontFamily: fonts.mono, fontSize: '0.8125rem', overflowWrap: 'anywhere' }}
             >
               {error.file}
             </Box>

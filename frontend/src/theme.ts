@@ -2,27 +2,33 @@ import { createTheme, type Shadows } from '@mui/material/styles';
 
 /** Barvy z docs/design.md. */
 export const colors = {
-  paper: '#F3F0E8',
-  surface: '#FBFAF6',
-  ink: '#16150F',
-  inkMuted: '#6B675C',
-  rule: '#D8D3C4',
-  signal: '#E2531B',
-  ok: '#2F6B3A',
-  error: '#B42318',
+  paper: '#ECEFF1',
+  surface: '#FFFFFF',
+  ink: '#101418',
+  inkMuted: '#56606A',
+  rule: '#D2D8DE',
+  // Jen jako výplň nebo pruh, jako text na světlé ploše nemá kontrast.
+  signal: '#FFD21F',
+  ok: '#17703F',
+  error: '#C2261B',
+  /** Postranní lišta. */
+  rail: '#101418',
+  railText: '#E7EBEE',
+  railMuted: '#8D98A3',
 };
 
 export const fonts = {
-  sans: '"IBM Plex Sans", system-ui, sans-serif',
-  mono: '"IBM Plex Mono", ui-monospace, monospace',
+  sans: '"Archivo", system-ui, sans-serif',
+  mono: '"JetBrains Mono", ui-monospace, monospace',
 };
 
 /** Popisky sloupců a sekcí. */
 export const labelStyle = {
-  fontSize: 11,
+  fontFamily: fonts.mono,
+  fontSize: '0.6875rem',
   fontWeight: 500,
   lineHeight: 1.5,
-  letterSpacing: '0.06em',
+  letterSpacing: '0.08em',
   textTransform: 'uppercase',
   color: colors.inkMuted,
 } as const;
@@ -34,9 +40,9 @@ export const monoCell = { fontFamily: fonts.mono, whiteSpace: 'nowrap' } as cons
 export const fitColumn = { width: '1%', whiteSpace: 'nowrap' } as const;
 
 const rule = `1px solid ${colors.rule}`;
-const hover = 'rgba(22, 21, 15, 0.04)';
+const hover = 'rgba(255, 210, 31, 0.12)';
 /** Obrys fokusu z klávesnice. */
-export const focusRing = { outline: `2px solid ${colors.signal}`, outlineOffset: 2 };
+export const focusRing = { outline: `2px solid ${colors.ink}`, outlineOffset: 2 };
 
 export const theme = createTheme({
   palette: {
@@ -52,32 +58,39 @@ export const theme = createTheme({
     divider: colors.rule,
     action: {
       hover,
-      selected: 'rgba(22, 21, 15, 0.08)',
+      selected: 'rgba(16, 20, 24, 0.08)',
       disabled: colors.inkMuted,
       disabledBackground: colors.rule,
     },
   },
-  shape: { borderRadius: 2 },
+  shape: { borderRadius: 0 },
   // Žádná plocha nemá stín, ani dialogy a nabídky s vlastní elevation.
   shadows: Array(25).fill('none') as Shadows,
   typography: {
     fontFamily: fonts.sans,
     fontSize: 14,
-    h1: { fontSize: 22, fontWeight: 600, lineHeight: 1.3, letterSpacing: 0 },
-    h2: { fontSize: 16, fontWeight: 600, lineHeight: 1.4, letterSpacing: 0 },
-    h3: { fontSize: 14, fontWeight: 600, lineHeight: 1.4, letterSpacing: 0 },
-    body1: { fontSize: 14, lineHeight: 1.5 },
-    body2: { fontSize: 13, lineHeight: 1.5 },
-    button: { fontSize: 14, fontWeight: 500, textTransform: 'none', letterSpacing: 0 },
+    h1: { fontSize: '1.875rem', fontWeight: 600, lineHeight: 1.2, letterSpacing: '-0.015em' },
+    h2: { fontSize: '1.0625rem', fontWeight: 600, lineHeight: 1.4, letterSpacing: '-0.005em' },
+    h3: { fontSize: '0.875rem', fontWeight: 600, lineHeight: 1.4, letterSpacing: 0 },
+    body1: { fontSize: '0.875rem', lineHeight: 1.5 },
+    body2: { fontSize: '0.8125rem', lineHeight: 1.5 },
+    button: { fontSize: '0.875rem', fontWeight: 500, textTransform: 'none', letterSpacing: '0.005em' },
     overline: labelStyle,
-    caption: { fontSize: 12, color: colors.inkMuted },
+    caption: { fontSize: '0.75rem', color: colors.inkMuted },
   },
   components: {
     MuiCssBaseline: {
       styleOverrides: {
-        body: { fontVariantNumeric: 'tabular-nums' },
+        // Celé UI je v rem, na velkém monitoru se zvětší najednou.
+        html: {
+          fontSize: '106.25%',
+          '@media (min-width: 1920px)': { fontSize: '112.5%' },
+          '@media (min-width: 2400px)': { fontSize: '118.75%' },
+        },
+        // Archivo má v malých velikostech těsné mezery mezi slovy.
+        body: { fontVariantNumeric: 'tabular-nums', letterSpacing: '0.005em', wordSpacing: '0.08em' },
         'a:focus-visible': focusRing,
-        '::selection': { backgroundColor: colors.ink, color: colors.paper },
+        '::selection': { backgroundColor: colors.signal, color: colors.ink },
       },
     },
     MuiButtonBase: {
@@ -92,14 +105,16 @@ export const theme = createTheme({
       defaultProps: { disableElevation: true },
       styleOverrides: {
         root: {
-          borderRadius: 2,
-          padding: '5px 14px',
+          borderRadius: 0,
+          padding: '6px 16px',
+          fontWeight: 600,
+          wordSpacing: '0.08em',
           minWidth: 0,
           boxShadow: 'none',
           variants: [
             {
               props: { variant: 'contained', color: 'primary' },
-              style: { '&:hover': { backgroundColor: '#3A382F' } },
+              style: { '&:hover': { backgroundColor: colors.signal, color: colors.ink } },
             },
             // Šedá výplň rule by s textem inkMuted měla kontrast 3,8:1, obrys na papíře má 5:1.
             {
@@ -109,13 +124,17 @@ export const theme = createTheme({
                   backgroundColor: 'transparent',
                   color: colors.inkMuted,
                   border: rule,
-                  padding: '4px 13px',
+                  padding: '5px 15px',
                 },
               },
             },
           ],
         },
-        outlined: { borderColor: 'currentColor', '&:hover': { borderColor: 'currentColor' } },
+        outlined: {
+          borderColor: 'currentColor',
+          backgroundColor: colors.surface,
+          '&:hover': { borderColor: 'currentColor', backgroundColor: hover },
+        },
         text: { padding: '5px 8px' },
       },
     },
@@ -128,8 +147,8 @@ export const theme = createTheme({
           '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.rule },
           '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: colors.inkMuted },
           '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-            borderColor: colors.signal,
-            borderWidth: 1,
+            borderColor: colors.ink,
+            borderWidth: 2,
           },
         },
         input: { padding: '8px 10px' },
@@ -144,7 +163,7 @@ export const theme = createTheme({
           transform: 'none',
           maxWidth: 'none',
           marginBottom: 4,
-          fontSize: 13,
+          fontSize: '0.8125rem',
           fontWeight: 500,
           color: colors.ink,
           '&.Mui-focused': { color: colors.ink },
@@ -164,14 +183,21 @@ export const theme = createTheme({
         },
       },
     },
-    MuiFormHelperText: { styleOverrides: { root: { marginLeft: 0, fontSize: 12 } } },
+    MuiFormHelperText: { styleOverrides: { root: { marginLeft: 0, fontSize: '0.75rem' } } },
     MuiTableContainer: {
-      styleOverrides: { root: { backgroundColor: colors.surface, borderTop: rule } },
+      styleOverrides: { root: { backgroundColor: colors.surface, border: rule } },
     },
     MuiTableCell: {
       styleOverrides: {
-        root: { borderBottom: rule, padding: '8px 12px', fontSize: 13, lineHeight: 1.45 },
-        head: { ...labelStyle, paddingTop: 10, paddingBottom: 6 },
+        root: { borderBottom: rule, padding: '10px 14px', fontSize: '0.8125rem', lineHeight: 1.45 },
+        head: {
+          ...labelStyle,
+          color: colors.ink,
+          backgroundColor: colors.paper,
+          borderBottom: `1px solid ${colors.ink}`,
+          paddingTop: 10,
+          paddingBottom: 8,
+        },
       },
     },
     MuiTableRow: {
@@ -179,16 +205,16 @@ export const theme = createTheme({
     },
     MuiDialog: {
       styleOverrides: {
-        paper: { borderRadius: 2, border: rule, backgroundColor: colors.surface },
+        paper: { borderRadius: 0, border: `1px solid ${colors.ink}`, borderTop: `4px solid ${colors.ink}`, backgroundColor: colors.surface },
       },
     },
     MuiBackdrop: {
       styleOverrides: {
-        root: { '&:not(.MuiBackdrop-invisible)': { backgroundColor: 'rgba(22, 21, 15, 0.32)' } },
+        root: { '&:not(.MuiBackdrop-invisible)': { backgroundColor: 'rgba(16, 20, 24, 0.45)' } },
       },
     },
     MuiDialogTitle: {
-      styleOverrides: { root: { fontSize: 16, fontWeight: 600, padding: '16px 20px 8px' } },
+      styleOverrides: { root: { fontSize: '1rem', fontWeight: 600, padding: '16px 20px 8px' } },
     },
     MuiDialogContent: { styleOverrides: { root: { padding: '8px 20px' } } },
     MuiDialogActions: { styleOverrides: { root: { padding: '12px 20px 16px', gap: 8 } } },
@@ -223,11 +249,12 @@ export const theme = createTheme({
           return {
             ...labelStyle,
             height: 'auto',
-            borderRadius: 2,
+            borderRadius: 0,
             border: `1px solid ${tone}`,
-            backgroundColor: 'transparent',
-            // Text v signal by měl na papíře kontrast jen 3,5:1, signal nese obrys.
+            // Signal je výplň s textem ink, ostatní štítky jen obrys.
+            backgroundColor: ownerState.color === 'warning' ? colors.signal : 'transparent',
             color: ownerState.color === 'warning' ? colors.ink : tone,
+            fontWeight: 600,
           };
         },
         label: { padding: '1px 6px' },
@@ -238,25 +265,25 @@ export const theme = createTheme({
       defaultProps: { icon: false },
       styleOverrides: {
         root: ({ ownerState, theme }) => ({
-          borderRadius: 2,
+          borderRadius: 0,
           border: rule,
-          borderLeft: `3px solid ${theme.palette[ownerState.severity ?? 'success'].main}`,
+          borderLeft: `4px solid ${theme.palette[ownerState.severity ?? 'success'].main}`,
           backgroundColor: colors.surface,
           color: colors.ink,
           padding: '8px 12px',
-          fontSize: 14,
+          fontSize: '0.875rem',
         }),
         message: { padding: 0 },
         action: { paddingTop: 0 },
       },
     },
     MuiAlertTitle: {
-      styleOverrides: { root: { fontSize: 14, fontWeight: 600, margin: '0 0 2px' } },
+      styleOverrides: { root: { fontSize: '0.875rem', fontWeight: 600, margin: '0 0 2px' } },
     },
     MuiLinearProgress: {
       styleOverrides: {
-        root: { height: 2, borderRadius: 0, backgroundColor: colors.rule },
-        bar: { borderRadius: 0, backgroundColor: colors.signal },
+        root: { height: 4, borderRadius: 0, backgroundColor: colors.rule },
+        bar: { borderRadius: 0, backgroundColor: colors.ink },
       },
     },
     MuiPopover: { styleOverrides: { paper: { border: rule } } },
@@ -266,8 +293,8 @@ export const theme = createTheme({
         tooltip: {
           backgroundColor: colors.ink,
           color: colors.paper,
-          borderRadius: 2,
-          fontSize: 12,
+          borderRadius: 0,
+          fontSize: '0.75rem',
         },
       },
     },

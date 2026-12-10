@@ -36,7 +36,7 @@ export function DeployProgress({ result, upload }: DeployProgressProps) {
           <Box
             component="span"
             title="Čas od začátku"
-            sx={{ fontFamily: fonts.mono, fontSize: 12, color: colors.inkMuted }}
+            sx={{ fontFamily: fonts.mono, fontSize: '0.75rem', color: colors.inkMuted }}
           >
             {formatDuration(elapsed)}
           </Box>
@@ -87,7 +87,7 @@ function ProgressLine({ upload }: { upload?: UploadProgress }) {
 
 function UploadState({ upload }: { upload: UploadProgress }) {
   return (
-    <Typography sx={{ mt: 0.5, fontSize: 12, color: colors.inkMuted, fontFamily: fonts.mono }}>
+    <Typography sx={{ mt: 0.5, fontSize: '0.75rem', color: colors.inkMuted, fontFamily: fonts.mono }}>
       {uploading(upload)
         ? `odesláno ${formatSize(upload.loaded)} z ${formatSize(upload.total)}`
         : `odesláno ${formatSize(upload.total)}, čeká se na výsledek`}
@@ -170,7 +170,7 @@ export function StepLog({
     <Box
       component="ol"
       aria-label={label}
-      sx={{ m: 0, p: 0, listStyle: 'none', fontFamily: fonts.mono, fontSize: 13, borderTop: rule }}
+      sx={{ m: 0, p: 0, listStyle: 'none', fontFamily: fonts.mono, fontSize: '0.8125rem', borderTop: rule }}
     >
       {rows.map(({ step, number }) => (
         <Box
@@ -198,7 +198,7 @@ export function StepLog({
           {step.detail && (
             <Box
               component="span"
-              sx={{ gridColumn: 3, fontSize: 12, color: colors.inkMuted, overflowWrap: 'anywhere' }}
+              sx={{ gridColumn: 3, fontSize: '0.75rem', color: colors.inkMuted, overflowWrap: 'anywhere' }}
             >
               {step.detail}
             </Box>

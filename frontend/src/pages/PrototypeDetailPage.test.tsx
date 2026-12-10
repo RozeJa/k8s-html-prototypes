@@ -9,8 +9,8 @@ import { demoKlient, deployResults, historyEntry, prototypes } from '../test/fix
 import { MONO, configWith, preventExternalNavigation } from '../test/uploadForm';
 
 const PATH = `/prototypy/${demoKlient.id}`;
-const ERROR = 'rgb(180, 35, 24)';
-const OK = 'rgb(47, 107, 58)';
+const ERROR = 'rgb(194, 38, 27)';
+const OK = 'rgb(23, 112, 63)';
 
 const main = () => screen.getByRole('main');
 const findVersions = () => within(main()).findByRole('table', { name: 'Verze' });
@@ -129,7 +129,7 @@ describe('hlavička detailu', () => {
     expect(getComputedStyle(deleteButton()).color).toBe(ERROR);
   });
 
-  it('subdoména v nadpisu je v IBM Plex Mono', async () => {
+  it('subdoména v nadpisu je v JetBrains Mono', async () => {
     renderApp(PATH);
 
     const heading = await within(main()).findByRole('heading', { level: 1, name: 'demo-klient' });
@@ -180,7 +180,7 @@ describe('verze (AK-21, FR-10)', () => {
     expect(within(versionsTable()).getAllByRole('button', { name: 'Nastavit jako aktuální' })).toHaveLength(2);
   });
 
-  it('číslo verze, login a čas jsou v IBM Plex Mono', async () => {
+  it('číslo verze, login a čas jsou v JetBrains Mono', async () => {
     renderApp(PATH);
     await findVersions();
 

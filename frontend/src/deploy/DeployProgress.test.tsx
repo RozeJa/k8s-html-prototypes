@@ -6,9 +6,9 @@ import type { DeployResult } from '../api/types';
 import { deployResults } from '../test/fixtures';
 import { DeployProgress, type DeployProgressProps } from './DeployProgress';
 
-const ok = 'rgb(47, 107, 58)';
-const error = 'rgb(180, 35, 24)';
-const mono = /^"?IBM Plex Mono"?/;
+const ok = 'rgb(23, 112, 63)';
+const error = 'rgb(194, 38, 27)';
+const mono = /^"?JetBrains Mono"?/;
 
 function renderProgress(props: DeployProgressProps = {}) {
   const view = render(
@@ -158,7 +158,7 @@ describe('nadpis výsledku podle akce (QE postřeh 10)', () => {
 });
 
 describe('vzhled logu podle docs/design.md', () => {
-  it('kroky jsou v IBM Plex Mono, stav ok zeleně a chyba červeně', () => {
+  it('kroky jsou v JetBrains Mono, stav ok zeleně a chyba červeně', () => {
     renderProgress({ result: deployResults.newPrototypeUnavailable });
 
     const items = steps();

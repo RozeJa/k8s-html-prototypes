@@ -146,7 +146,7 @@ function PrototypeRow({ item }: { item: PrototypeListItem }) {
       onKeyDown={onKeyDown}
       sx={{
         cursor: 'pointer',
-        '&:focus-visible': { outline: `2px solid ${colors.signal}`, outlineOffset: -2 },
+        '&:focus-visible': { ...focusRing, outlineOffset: -2 },
       }}
     >
       <TableCell>
