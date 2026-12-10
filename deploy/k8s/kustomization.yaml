@@ -12,7 +12,7 @@ resources:
 images:
   - name: prototypy-portal
     # The commit the image was built from, `git rev-parse --short HEAD`.
-    newTag: REPLACE_WITH_COMMIT
+    newTag: 49ba069
 # The domain is set once, in configmap.yaml (PROTOTYPE_DOMAIN); the route takes it from there.
 replacements:
   - source:

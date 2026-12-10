@@ -10,7 +10,7 @@ data:
   PORT: '3000'
 
   # The domain of the prototypes, the only place to change it. Portal on portal.<domain>.
-  PROTOTYPE_DOMAIN: proto.rozekja.cz
+  PROTOTYPE_DOMAIN: prototypy.rozekja.cz
   PORTAL_HOST: ''
 
   S3_ENDPOINT: https://s3.rozekja.cz
@@ -27,7 +27,8 @@ data:
   OIDC_CLIENT_ID: portal
 
   # Gmail with an app password. TODO: the Gmail address, the same in both.
-  SMTP_HOST: smtp.gmail.com
+  # Empty until the Gmail account exists: e-mails are only logged.
+  SMTP_HOST: ''
   SMTP_PORT: '465'
   SMTP_SECURE: 'true'
   SMTP_USER: TODO@gmail.com
