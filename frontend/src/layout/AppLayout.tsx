@@ -4,9 +4,9 @@ import { useMutation } from '@tanstack/react-query';
 import { Link, Outlet, useLocation } from 'react-router';
 import { errorText, logout } from '../api/client';
 import { useConfig, useMe } from '../api/queries';
-import { colors, fonts } from '../theme';
+import { colors, monoText } from '../theme';
 
-/** Na úzkém okně lišta nahoře, od `md` vlevo po celé výšce. */
+/** Na úzkém okně lišta nahoře, od `lg` (1200px) vlevo, užší desktop by jinak nepojal tabulky po celé výšce. */
 const RAIL_WIDTH = '15rem';
 
 const tabs = [
@@ -45,8 +45,8 @@ export function AppLayout({ children }: { children?: ReactNode }) {
     <Box
       sx={{
         display: 'grid',
-        gridTemplateColumns: { xs: '1fr', md: `${RAIL_WIDTH} minmax(0, 1fr)` },
-        gridTemplateRows: { xs: 'auto 1fr', md: '1fr' },
+        gridTemplateColumns: { xs: '1fr', lg: `${RAIL_WIDTH} minmax(0, 1fr)` },
+        gridTemplateRows: { xs: 'auto 1fr', lg: '1fr' },
         minHeight: '100vh',
       }}
     >
@@ -56,21 +56,21 @@ export function AppLayout({ children }: { children?: ReactNode }) {
           bgcolor: colors.rail,
           color: colors.railText,
           display: 'flex',
-          flexDirection: { xs: 'row', md: 'column' },
-          alignItems: { xs: 'center', md: 'stretch' },
+          flexDirection: { xs: 'row', lg: 'column' },
+          alignItems: { xs: 'center', lg: 'stretch' },
           flexWrap: 'wrap',
-          gap: { xs: 2, md: 0 },
-          px: { xs: 2, md: 0 },
-          py: { xs: 1, md: 0 },
-          position: { md: 'sticky' },
+          gap: { xs: 2, lg: 0 },
+          px: { xs: 2, lg: 0 },
+          py: { xs: 1, lg: 0 },
+          position: { lg: 'sticky' },
           top: 0,
-          height: { md: '100vh' },
+          height: { lg: '100vh' },
         }}
       >
-        <Box sx={{ px: { md: 2.5 }, pt: { md: 2.5 }, pb: { md: 3 } }}>
+        <Box sx={{ px: { lg: 2.5 }, pt: { lg: 2.5 }, pb: { lg: 3 } }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box aria-hidden sx={{ width: 12, height: 12, bgcolor: colors.signal, flexShrink: 0 }} />
-            <Box component="span" sx={{ fontFamily: fonts.mono, fontWeight: 600, letterSpacing: '0.02em' }}>
+            <Box component="span" sx={{ ...monoText, fontWeight: 600, letterSpacing: '0.02em' }}>
               portál prototypů
             </Box>
           </Box>
@@ -81,8 +81,8 @@ export function AppLayout({ children }: { children?: ReactNode }) {
               sx={{
                 display: 'block',
                 mt: 0.5,
-                pl: { md: 2.5 },
-                fontFamily: fonts.mono,
+                pl: { lg: 2.5 },
+                ...monoText,
                 fontSize: '0.75rem',
                 color: colors.railMuted,
               }}
@@ -94,7 +94,7 @@ export function AppLayout({ children }: { children?: ReactNode }) {
         <Box
           component="nav"
           aria-label="Sekce"
-          sx={{ display: 'flex', flexDirection: { xs: 'row', md: 'column' }, gap: { xs: 2, md: 0 } }}
+          sx={{ display: 'flex', flexDirection: { xs: 'row', lg: 'column' }, gap: { xs: 2, lg: 0 } }}
         >
           {tabs.map((tab) => {
             const active = tab.matches(pathname);
@@ -105,14 +105,14 @@ export function AppLayout({ children }: { children?: ReactNode }) {
                 to={tab.to}
                 aria-current={active ? 'page' : undefined}
                 sx={{
-                  py: { xs: 0.5, md: 1.25 },
-                  px: { md: 2.5 },
+                  py: { xs: 0.5, lg: 1.25 },
+                  px: { lg: 2.5 },
                   fontWeight: 500,
                   textDecoration: 'none',
                   color: active ? '#FFFFFF' : colors.railMuted,
-                  bgcolor: { md: active ? 'rgba(255, 255, 255, 0.07)' : 'transparent' },
-                  borderLeft: { md: `3px solid ${active ? colors.signal : 'transparent'}` },
-                  borderBottom: { xs: `2px solid ${active ? colors.signal : 'transparent'}`, md: 0 },
+                  bgcolor: { lg: active ? 'rgba(255, 255, 255, 0.07)' : 'transparent' },
+                  borderLeft: { lg: `3px solid ${active ? colors.signal : 'transparent'}` },
+                  borderBottom: { xs: `2px solid ${active ? colors.signal : 'transparent'}`, lg: 0 },
                   '&:hover': { color: '#FFFFFF' },
                   '&:focus-visible': { outline: `2px solid ${colors.signal}`, outlineOffset: -2 },
                 }}
@@ -129,9 +129,9 @@ export function AppLayout({ children }: { children?: ReactNode }) {
             alignItems: 'center',
             flexWrap: 'wrap',
             gap: 1,
-            px: { md: 2.5 },
-            py: { md: 2 },
-            borderTop: { md: '1px solid rgba(255, 255, 255, 0.1)' },
+            px: { lg: 2.5 },
+            py: { lg: 2 },
+            borderTop: { lg: '1px solid rgba(255, 255, 255, 0.1)' },
           }}
         >
           {logoutMutation.isError && (
@@ -144,7 +144,7 @@ export function AppLayout({ children }: { children?: ReactNode }) {
             <Box
               component="span"
               title={me.data.name}
-              sx={{ fontFamily: fonts.mono, fontSize: '0.8125rem', flexGrow: 1 }}
+              sx={{ ...monoText, fontSize: '0.8125rem', flexGrow: 1 }}
             >
               {me.data.login}
             </Box>

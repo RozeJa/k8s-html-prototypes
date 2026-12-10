@@ -4,7 +4,7 @@ import type { UploadProgress } from '../api/client';
 import type { Action, DeployResult, Step } from '../api/types';
 import { formatDuration, formatSize } from '../format';
 import { ExternalLink } from '../layout/ExternalLink';
-import { colors, fonts } from '../theme';
+import { colors, monoText } from '../theme';
 
 export interface DeployProgressProps {
   /** Výsledek z API. Dokud chybí, nasazení probíhá a běží čas od připojení komponenty. */
@@ -17,7 +17,7 @@ const rule = `1px solid ${colors.rule}`;
 
 /**
  * Průběh a výsledek nasazení (T5 kap. 7). Čas běží od připojení, nový pokus potřebuje nový `key`.
- * Linka nahoře: během nasazení `signal`, po dokončení barva výsledku.
+ * Linka nahoře: během nasazení průběh v `ink`, po dokončení barva výsledku, obě 4px.
  */
 export function DeployProgress({ result, upload }: DeployProgressProps) {
   const elapsed = useElapsed(!result);
@@ -29,14 +29,14 @@ export function DeployProgress({ result, upload }: DeployProgressProps) {
       aria-label="Průběh a výsledek nasazení"
       sx={{ bgcolor: colors.surface, border: rule, borderTop: 0 }}
     >
-      {result ? <Box sx={{ height: 2, bgcolor: tone }} /> : <ProgressLine upload={upload} />}
+      {result ? <Box sx={{ height: 4, bgcolor: tone }} /> : <ProgressLine upload={upload} />}
       <Box sx={{ px: 2.5, pt: 1.5, pb: 2 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
           <Typography variant="overline">{result ? resultTitles[result.action] : 'Nasazení'}</Typography>
           <Box
             component="span"
             title="Čas od začátku"
-            sx={{ fontFamily: fonts.mono, fontSize: '0.75rem', color: colors.inkMuted }}
+            sx={{ ...monoText, fontSize: '0.75rem', color: colors.inkMuted }}
           >
             {formatDuration(elapsed)}
           </Box>
@@ -87,7 +87,7 @@ function ProgressLine({ upload }: { upload?: UploadProgress }) {
 
 function UploadState({ upload }: { upload: UploadProgress }) {
   return (
-    <Typography sx={{ mt: 0.5, fontSize: '0.75rem', color: colors.inkMuted, fontFamily: fonts.mono }}>
+    <Typography sx={{ mt: 0.5, fontSize: '0.75rem', color: colors.inkMuted, ...monoText }}>
       {uploading(upload)
         ? `odesláno ${formatSize(upload.loaded)} z ${formatSize(upload.total)}`
         : `odesláno ${formatSize(upload.total)}, čeká se na výsledek`}
@@ -170,7 +170,7 @@ export function StepLog({
     <Box
       component="ol"
       aria-label={label}
-      sx={{ m: 0, p: 0, listStyle: 'none', fontFamily: fonts.mono, fontSize: '0.8125rem', borderTop: rule }}
+      sx={{ m: 0, p: 0, listStyle: 'none', ...monoText, fontSize: '0.8125rem', borderTop: rule }}
     >
       {rows.map(({ step, number }) => (
         <Box

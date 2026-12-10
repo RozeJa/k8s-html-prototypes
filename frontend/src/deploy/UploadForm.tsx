@@ -14,7 +14,7 @@ import { Link as RouterLink } from 'react-router';
 import { ApiError, apiUpload, errorText, type UploadProgress } from '../api/client';
 import { useConfig } from '../api/queries';
 import type { CheckFailedResponse, Config, DeployResult } from '../api/types';
-import { colors, fonts } from '../theme';
+import { colors, monoText } from '../theme';
 import { ArchivePicker } from './ArchivePicker';
 import { CheckErrorList } from './CheckErrorList';
 import { DeployProgress } from './DeployProgress';
@@ -112,7 +112,7 @@ function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { c
           {fixedHost ? (
             <div>
               <Typography sx={{ mb: 0.5, fontSize: '0.8125rem', fontWeight: 500 }}>Subdoména</Typography>
-              <Typography sx={{ fontFamily: fonts.mono, fontWeight: 500 }}>{fixedHost}</Typography>
+              <Typography sx={{ ...monoText, fontWeight: 500 }}>{fixedHost}</Typography>
             </div>
           ) : (
             <TextField
@@ -128,7 +128,7 @@ function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { c
                   autoComplete: 'off',
                   autoCapitalize: 'off',
                   spellCheck: false,
-                  sx: { textAlign: 'right', fontFamily: fonts.mono, pr: 0 },
+                  sx: { textAlign: 'right', ...monoText, pr: 0 },
                 },
                 input: {
                   endAdornment: (
@@ -138,7 +138,7 @@ function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { c
                       sx={{
                         ml: 0,
                         mr: '-4px',
-                        fontFamily: fonts.mono,
+                        ...monoText,
                         color: colors.inkMuted,
                       }}
                     >
@@ -171,7 +171,7 @@ function LoadedUploadForm({ endpoint, fixedHost, config }: UploadFormProps & { c
             />
             <FormHelperText
               id={counterId}
-              sx={{ textAlign: 'right', fontFamily: fonts.mono, color: colors.inkMuted }}
+              sx={{ textAlign: 'right', ...monoText, color: colors.inkMuted }}
             >
               {description.length} / {max}
             </FormHelperText>

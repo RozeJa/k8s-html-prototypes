@@ -1,7 +1,7 @@
 import { useId, useState, type DragEvent, type RefObject } from 'react';
 import { Box, Typography } from '@mui/material';
 import { formatSize } from '../format';
-import { colors, focusRing, fonts } from '../theme';
+import { colors, focusRing, monoText } from '../theme';
 
 const visuallyHidden = {
   position: 'absolute',
@@ -75,6 +75,8 @@ export function ArchivePicker({
           boxSizing: 'border-box',
           border: `1px dashed ${dragging ? colors.ink : colors.inkMuted}`,
           bgcolor: dragging ? colors.signal : colors.surface,
+          // Šedé popisky by na žluté neměly kontrast 4,5:1.
+          '& *': dragging ? { color: colors.ink } : undefined,
           cursor: disabled ? 'default' : 'pointer',
           color: disabled ? colors.inkMuted : colors.ink,
           '&:hover': disabled ? undefined : { borderColor: colors.ink },
@@ -95,13 +97,13 @@ export function ArchivePicker({
           <>
             <Box
               component="span"
-              sx={{ fontFamily: fonts.mono, fontWeight: 500, overflowWrap: 'anywhere' }}
+              sx={{ ...monoText, fontWeight: 500, overflowWrap: 'anywhere' }}
             >
               {file.name}
             </Box>
             <Box
               component="span"
-              sx={{ fontFamily: fonts.mono, fontSize: '0.8125rem', color: colors.inkMuted }}
+              sx={{ ...monoText, fontSize: '0.8125rem', color: colors.inkMuted }}
             >
               {formatSize(file.size)}
             </Box>

@@ -2,7 +2,7 @@ import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from
 import type { HistoryEntry } from '../api/types';
 import { formatDateTime } from '../format';
 import { actionLabels, outcomeLabels } from '../labels';
-import { colors, fitColumn, fonts, monoCell } from '../theme';
+import { colors, fitColumn, monoCell, monoText } from '../theme';
 
 /**
  * Záznamy historie nasazení v pořadí z API. Tabulku pojmenuje nadpis `labelledBy`.
@@ -38,7 +38,7 @@ export function HistoryTable({
               <TableCell sx={monoCell}>{entry.user}</TableCell>
               {showSubdomain && (
                 // Prostý text, ne odkaz: smazaný prototyp už nemá kam vést.
-                <TableCell sx={{ fontFamily: fonts.mono, overflowWrap: 'anywhere' }}>
+                <TableCell sx={{ ...monoText, overflowWrap: 'anywhere' }}>
                   {entry.subdomain}
                 </TableCell>
               )}

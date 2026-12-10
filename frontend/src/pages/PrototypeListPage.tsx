@@ -20,7 +20,7 @@ import { formatDateTime } from '../format';
 import { ExternalLink } from '../layout/ExternalLink';
 import { LoadAlert } from '../layout/LoadAlert';
 import { PageTitle } from '../layout/PageTitle';
-import { colors, fitColumn, focusRing, fonts, monoCell } from '../theme';
+import { colors, fitColumn, focusRing, monoCell, monoText } from '../theme';
 
 /** Stav navigace z detailu po úspěšném smazání, s upozorněními a kroky výsledku (SVC-08). */
 export interface DeletedState {
@@ -70,7 +70,7 @@ export function PrototypeListPage() {
             sx={{ '&:focus-visible': focusRing }}
           >
             Prototyp{' '}
-            <Box component="span" sx={{ fontFamily: fonts.mono }}>
+            <Box component="span" sx={{ ...monoText }}>
               {deleted.deleted}
             </Box>{' '}
             byl smazán.

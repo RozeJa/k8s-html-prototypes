@@ -22,9 +22,12 @@ export const fonts = {
   mono: '"JetBrains Mono", ui-monospace, monospace',
 };
 
+/** Data v mono. Rozvolněné mezery mezi slovy z `body` patří jen k Archivu. */
+export const monoText = { fontFamily: fonts.mono, wordSpacing: 'normal' } as const;
+
 /** Popisky sloupců a sekcí. */
 export const labelStyle = {
-  fontFamily: fonts.mono,
+  ...monoText,
   fontSize: '0.6875rem',
   fontWeight: 500,
   lineHeight: 1.5,
@@ -34,7 +37,7 @@ export const labelStyle = {
 } as const;
 
 /** Údaj v buňce tabulky: mono a bez zalomení. */
-export const monoCell = { fontFamily: fonts.mono, whiteSpace: 'nowrap' } as const;
+export const monoCell = { ...monoText, whiteSpace: 'nowrap' } as const;
 
 /** Sloupec tabulky široký podle obsahu, zbytek šířky dostane sloupec bez šířky. */
 export const fitColumn = { width: '1%', whiteSpace: 'nowrap' } as const;

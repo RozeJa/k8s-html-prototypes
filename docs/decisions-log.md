@@ -2232,3 +2232,18 @@ monitorech (rozbíjí pozicování nabídek MUI).
 **Stav:** čeká na potvrzení
 - Doplněno: akce v hlavičce stránky („Nový prototyp“, na detailu „Nahrát novou verzi“ a „Smazat prototyp“) stojí vpravo na řádku nadpisu, ne hned za ním (Jan).
 - Doplněno: písmo Archivo (UI) a JetBrains Mono (data) místo IBM Plex, celé UI o krok větší: kořen 106,25 %, od 1920px 112,5 %, od 2400px 118,75 % (Jan). Balíčky IBM Plex odebrané.
+
+## 2026-12-10 R01a Opravy po review R01 (FE)
+
+**Kdo:** hlavní agent
+**Rozhodnutí:**
+- Postranní lišta až od `lg` (1200px), pod tím nahoře. Od 900px brala na 1024px obsahu 255px a tabulky
+  verzí a historie přetékaly (nález 1 review R01, AK2 ticketu).
+- Token `monoText` (`fontFamily` mono a `wordSpacing: normal`) místo `fontFamily: fonts.mono`, data
+  v mono nemají rozvolněné mezery z `body`.
+- Bez zaoblení i u kódu pravidla v `CheckErrorList`, odsazení pruhu aktuální verze 12.5px pro padding
+  buňky 14px, linka výsledku nasazení 4px jako průběh, při přetahování archivu text `ink` na žluté.
+- Oprava záznamu R01: popisky jsou v JetBrains Mono, ne v Plex Mono. Velikosti v `docs/design.md`
+  uvedené v rem, ne v px.
+**Proč:** nálezy 1 až 8 review R01 (kolo 1).
+**Stav:** čeká na potvrzení

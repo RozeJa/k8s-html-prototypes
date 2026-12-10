@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 import { Box, Link, Typography } from '@mui/material';
 import { Link as RouterLink, useLocation, useRouteError } from 'react-router';
 import { PageTitle } from '../layout/PageTitle';
-import { colors, fonts } from '../theme';
+import { colors, monoText } from '../theme';
 
-const mono = { fontFamily: fonts.mono, fontSize: '0.8125rem' } as const;
+const mono = { ...monoText, fontSize: '0.8125rem' } as const;
 
 function ErrorContent({ title, children }: { title: string; children: ReactNode }) {
   return (

@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { Box, Typography } from '@mui/material';
 import type { CheckError } from '../api/types';
 import { plural } from '../format';
-import { colors, fonts } from '../theme';
+import { colors, monoText } from '../theme';
 
 const rule = `1px solid ${colors.rule}`;
 // `li`, ne `&`: souhrnná položka má jinou třídu než řádky, linku nad sebou ale potřebuje taky.
@@ -55,20 +55,19 @@ export function CheckErrorList({
               sx={{
                 justifySelf: 'start',
                 px: 0.5,
-                fontFamily: fonts.mono,
+                ...monoText,
                 fontSize: '0.75rem',
                 fontWeight: 500,
                 lineHeight: 1.5,
                 color: colors.error,
                 border: `1px solid ${colors.error}`,
-                borderRadius: '2px',
               }}
             >
               {error.rule}
             </Box>
             <Box
               component="span"
-              sx={{ fontFamily: fonts.mono, fontSize: '0.8125rem', overflowWrap: 'anywhere' }}
+              sx={{ ...monoText, fontSize: '0.8125rem', overflowWrap: 'anywhere' }}
             >
               {error.file}
             </Box>

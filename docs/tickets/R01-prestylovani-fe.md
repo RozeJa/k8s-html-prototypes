@@ -52,3 +52,5 @@ Výjimka: změna je čistě vizuální a vznikla iterativně podle snímků se z
 <!-- doplňuje hlavní agent: kolo, verdikt, nevyřešené připomínky -->
 - 2026-12-10: vzhled schválil Jan nad snímky a v lokálně běžící aplikaci (`--profile app`).
   Review agenta `reviewer` běželo při commitu, jeho nálezy se řeší v navazujícím ticketu.
+- Kolo 1 (reviewer): VRACENO. Blokující nález 1 (na 1024px přetékají tabulky detailu a historie
+  kvůli liště od 900px) a doporučení 2 až 8. Vše řeší R01a.

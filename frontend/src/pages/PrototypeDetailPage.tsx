@@ -34,13 +34,13 @@ import { HistoryTable } from '../history/HistoryTable';
 import { ExternalLink } from '../layout/ExternalLink';
 import { LoadAlert } from '../layout/LoadAlert';
 import { PageTitle } from '../layout/PageTitle';
-import { colors, fitColumn, focusRing, fonts, monoCell } from '../theme';
+import { colors, fitColumn, focusRing, monoCell, monoText } from '../theme';
 import type { DeletedState } from './PrototypeListPage';
 
 /** Šířka průběhu a výsledku, stejná jako sloupec formuláře nahrání. */
 const COLUMN = 640;
 
-const mono = { fontFamily: fonts.mono } as const;
+const mono = { ...monoText } as const;
 
 type Change =
   | { action: 'NAVRAT_VERZE'; versionNumber: number; simulate: SimulateValue }
@@ -292,7 +292,7 @@ function VersionTable({
                   // šířky pruhu, odsazení ji vyrovná, aby čísla verzí lícovala.
                   ...(version.current && {
                     borderLeft: `3px solid ${colors.signal}`,
-                    pl: '10.5px',
+                    pl: '12.5px',
                   }),
                 }}
               >

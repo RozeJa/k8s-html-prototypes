@@ -30,19 +30,21 @@ Kontrast textu nejméně 4.5:1. Jen světlý režim.
 - **Archivo** pro UI, **JetBrains Mono** pro data: subdomény, čísla verzí, časy, loginy,
   cesty souborů, kódy pravidel, log kroků. Self-hosted přes `@fontsource`, žádné CDN.
   Archivo má těsné mezery mezi slovy, proto `word-spacing: 0.08em`.
-- Základ 14px a tabulky 13px při kořenu 17px (106,25 %), všechny velikosti v rem, `font-variant-numeric: tabular-nums`.
-- Nadpisy stránek 30px, váha 600, bez velkých písmen. Popisky sloupců a sekcí 11px v mono, velká písmena,
+- Všechny velikosti v rem vůči 16px: základ 0,875rem, tabulky 0,8125rem. Kořen je 106,25 % (17px), takže
+  základ vychází asi 15px, `font-variant-numeric: tabular-nums`.
+- Nadpisy stránek 1,875rem (asi 32px při kořenu 17px), váha 600, bez velkých písmen. Popisky sloupců a sekcí 11px v mono, velká písmena,
   prostrkání 0.08em, `inkMuted`, v hlavičce tabulky `ink`.
 
 ## Prvky
 
-- **Postranní lišta:** od 900px vlevo po celé výšce, `rail`. Nahoře žlutý čtvereček a `portál
+- **Postranní lišta:** od 1200px vlevo po celé výšce (užší desktop by nepojal tabulky), `rail`. Nahoře žlutý čtvereček a `portál
   prototypů` v mono, pod tím `*.<doména>`. Pod ní „Prototypy“ a „Historie nasazení“, aktivní
   se světlejším pozadím a pruhem 3px `signal` vlevo. Dole login uživatele a „Odhlásit“.
   Na užším okně je táž lišta nahoře v jednom řádku.
+  Data v mono mají `word-spacing: normal`, rozvolnění mezer patří jen k Archivu.
 - **Obsah:** zarovnaný vlevo, plynulá šířka do 110rem, okraje rostou s oknem. Od 1920px šířky se
   celé UI zvětší (kořenová velikost písma 112,5 %, od 2400px 118,75 %), proto velikosti písma v rem.
-- **Nadpis stránky:** 30px, váha 600, pod ním linka 2px `ink`.
+- **Nadpis stránky:** 1,875rem, váha 600, pod ním linka 2px `ink`.
 - **Tabulky:** bílé s okrajem `rule`, hlavička na `paper` s linkou 1px `ink`, popisky sloupců v mono. Bez zebry, vodorovné linky 1px `rule`, hover řádek lehce prosvítí žlutou. Subdoména
   jako odkaz v mono s `↗`.
 - **Tlačítka:** ostré rohy, bez stínu. Primární plná `ink`, text `paper`, při najetí `signal` s textem `ink`. Sekundární obrys `ink`.
